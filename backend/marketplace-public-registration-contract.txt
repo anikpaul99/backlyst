@@ -1,0 +1,1090 @@
+=== PUBLIC REGISTRATION CONTROLLER ROUTES ===
+34-import { ConfigService } from '@nestjs/config';
+35-import { TempPasswordResetDto } from './dto/temp-password-reset.dto';
+36-
+37-@Controller('auth')
+38-export class AuthController {
+39-  constructor(
+40-    private readonly authService: AuthService,
+41-    private readonly passwordService: PasswordService,
+42-    private readonly googleAuthService: GoogleAuthService,
+43-    private readonly config: ConfigService,
+44-  ) {}
+45-
+46:  @Post('register')
+47-  @ApiOperation({
+48-    summary: 'Register user',
+49-    description:
+50-      'Creates a new user and sends an OTP to the provided email address.',
+51-    security: [],
+52-  })
+53-  async create(@Body() payload: CreateUserDto) {
+54-    return this.authService.create(payload);
+55-  }
+56-
+57:  @Post('/verify-register-otp')
+58-  @ApiOperation({
+59-    summary: 'Verify registration OTP',
+60-    description:
+61-      'Verifies the OTP sent to the user email and returns an access token for authentication.',
+62-    security: [],
+63-  })
+64-  verifyRegisterOtp(@Body() payload: VerifyOtpDto) {
+65-    return this.authService.verifyRegisterOtp(payload);
+66-  }
+67-
+68-  @Post('/login')
+69-  @ApiOperation({
+70-    summary: 'Login user',
+71-    description:
+72-      'Authenticates the user using email and password, and returns an access token.',
+73-    security: [],
+74-  })
+75-  login(@Body() payload: LoginDto, @Req() req: Request) {
+76-    return this.authService.login(payload, req);
+77-  }
+78-
+79-  @UserGuard()
+80-  @Get('me')
+81-  @ApiBearerAuth('access_token')
+82-  @ApiOperation({
+83-    summary: 'Get current user',
+84-    description:
+85-      'Returns the authenticated user information using the access token.',
+86-  })
+87-  me(@CurrentUser('id') userId: string) {
+88-    return this.authService.getMe(userId);
+89-  }
+90-
+91-  @UserGuard()
+92-  @Get('dashboard-statics')
+93-  @ApiBearerAuth('access_token')
+94-  @ApiOperation({
+95-    summary: 'Get dashboard statistics',
+96-    description:
+97-      'Returns user-related timestamps including registration time, last login time, and last password change time.',
+98-  })
+99-  dashboardStatics(@CurrentUser('id') userId: string) {
+100-    return this.authService.getStatics(userId);
+101-  }
+102-
+
+=== REGISTRATION SERVICE IMPLEMENTATION ===
+235-
+236-    // 🔥 send email async (DO NOT await)
+237-    this.mail.sendVerificationEmail(createUserDto.email, {
+238-      name: createUserDto.name,
+239-      otp,
+240-    });
+241-
+242-    return sendResponse(
+243-      'User registered. Check your email for verification OTP.',
+244-    );
+245-  }
+246-
+247:  async verifyRegisterOtp(payload: VerifyOtpDto) {
+248-    const user = await this.prisma.user.findUnique({
+249-      where: { email: payload.email },
+250-    });
+251-
+252-    if (!user) {
+253-      throw new NotFoundException('User not found');
+254-    }
+255-
+256-    if (user.isVerified) {
+257-      throw new ConflictException('User already verified');
+258-    }
+259-
+260-    const otpRecord = await this.prisma.otpToken.findFirst({
+261-      where: {
+262-        email: payload.email,
+263-        type: 'EMAIL_VERIFICATION',
+264-        usedAt: null,
+265-        expiresAt: { gt: new Date() },
+266-      },
+267-      orderBy: { createdAt: 'desc' }, // ✅ always latest OTP
+268-    });
+269-
+270-    if (!otpRecord) {
+271-      throw new BadRequestException(
+272-        'OTP expired or not found, please request a new one',
+273-      );
+274-    }
+275-
+276-    const isOtpValid = await bcrypt.compare(payload.otp, otpRecord.tokenHash);
+277-
+278-    // 🔐 OPTIONAL: increment attempts
+279-    if (!isOtpValid) {
+280-      throw new BadRequestException('Invalid OTP');
+281-    }
+282-
+283-    const result = await this.prisma.$transaction(async (tx) => {
+284-      // mark all OTPs as used (invalidate others)
+285-      await tx.otpToken.updateMany({
+286-        where: {
+287-          email: payload.email,
+288-          type: 'EMAIL_VERIFICATION',
+289-          usedAt: null,
+290-        },
+291-        data: { usedAt: new Date() },
+292-      });
+293-
+294-      const updatedUser = await tx.user.update({
+295-        where: { email: payload.email },
+296-        data: {
+297-          isVerified: true,
+298-          status: 'ACTIVE',
+299-        },
+300-        select: {
+301-          id: true,
+302-          name: true,
+303-          email: true,
+304-          role: true,
+305-        },
+306-      });
+307-
+308-      return updatedUser;
+309-    });
+310-
+311-    return sendResponse('User Verified Successfully', {
+312-      result,
+313-    });
+314-  }
+315-
+316-  async login(payload: LoginDto, req: Request) {
+317-    const isUserExist = await this.prisma.user.findUnique({
+318-      where: { email: payload.email },
+319-      select: {
+320-        id: true,
+321-        email: true,
+322-        password: true,
+323-        isVerified: true,
+324-        status: true,
+325-        isDeleted: true,
+326-        role: true,
+327-      },
+328-    });
+329-
+330-    if (!isUserExist || isUserExist.isDeleted) {
+331-      throw new UnauthorizedException('Invalid Credentials');
+332-    }
+333-
+334-    if (!isUserExist.isVerified) {
+335-      throw new UnauthorizedException(
+336-        'User not verified, Please verify your account first.',
+337-      );
+338-    }
+339-
+340-    if (isUserExist.status !== 'ACTIVE') {
+341-      throw new BadRequestException('User is not active');
+342-    }
+343-
+344-    if (!isUserExist.password) {
+345-      throw new BadRequestException(
+346-        'This account does not support password login',
+347-      );
+348-    }
+349-
+350-    const isPasswordMatch = await bcrypt.compare(
+351-      payload.password,
+352-      isUserExist.password,
+353-    );
+354-
+355-    if (!isPasswordMatch) {
+356-      throw new UnauthorizedException('Invalid Credentials');
+357-    }
+358-
+359-    const { ip, userAgent, device } = this.generateSessionInfo(req);
+360-
+361-    const session = await this.prisma.session.create({
+362-      data: {
+363-        userId: isUserExist.id,
+364-        ipAddress: ip,
+365-        userAgent,
+366-        device,
+367-        loginAt: new Date(),
+368-      },
+369-    });
+370-
+371-    const accessToken = this.generateJwtToken({
+372-      id: isUserExist.id,
+373-      email: isUserExist.email,
+374-      role: isUserExist.role,
+375-      sessionId: session.id,
+376-    });
+377-
+378-    return sendResponse('User logged in successfully', { accessToken });
+379-  }
+380-
+381-  async getMe(userId: string) {
+382-    const user = await this.prisma.user.findUnique({
+383-      where: { id: userId },
+384-      omit: {
+385-        password: true,
+386-        isDeleted: true,
+387-        isVerified: true,
+388-        registrationTime: true,
+389-        createdAt: true,
+390-        updatedAt: true,
+391-        punishmentReason: true,
+392-        suspendStart: true,
+393-        suspendEnd: true,
+394-      },
+395-      include: {
+396-        sessions: {
+397-          where: { logoutAt: null },
+398-          select: {
+399-            id: true,
+400-            ipAddress: true,
+401-            device: true,
+402-            userAgent: true,
+403-            loginAt: true,
+404-            logoutAt: true,
+405-          },
+406-        },
+407-      },
+408-    });
+409-
+410-    if (!user) {
+411-      throw new NotFoundException('User not found');
+412-    }
+413-
+414-    if (user.status !== 'ACTIVE') {
+415-      throw new BadRequestException('User is not active');
+416-    }
+417-
+418-    const signedImageUrl = await this.s3.resolveFileUrl(
+419-      user.imageKey ?? user.imageUrl,
+420-    );
+421-
+422-    return sendResponse('User Information Fetched Successfully', {
+423-      ...user,
+424-      imageUrl: signedImageUrl,
+425-    });
+426-  }
+427-
+428-  async getStatics(id: string) {
+429-    const result = await this.prisma.user.findUnique({
+430-      where: { id },
+431-      select: {
+432-        lastPasswordChangeTime: true,
+433-        registrationTime: true,
+434-        sessions: {
+435-          select: {
+436-            id: true,
+437-            ipAddress: true,
+438-            device: true,
+439-            userAgent: true,
+440-            loginAt: true,
+441-            logoutAt: true,
+442-          },
+443-        },
+444-      },
+445-    });
+446-
+447-    return sendResponse('Profile Information Fetched Successfully', result);
+448-  }
+449-
+450-  async createUserWithoutOtp(createUserByAdmin: CreateUserByAdminDto) {
+451-    const isUserAlreadyExist = await this.prisma.user.findUnique({
+452-      where: { email: createUserByAdmin.email },
+453-    });
+454-
+455-    if (isUserAlreadyExist) {
+456-      throw new ConflictException('User already exist');
+457-    }
+458-
+459-    const hashPassword = await bcrypt.hash(createUserByAdmin.password, 10);
+460-
+461-    const result = await this.prisma.$transaction(async (tx) => {
+462-      const referralCode = await this.generateUniqueReferralCode(
+463-        tx,
+464-        createUserByAdmin.name,
+465-        createUserByAdmin.email,
+466-      );
+467-
+
+=== REGISTRATION AND OTP DTOs ===
+
+--- FILE: src/modules/auth/dto/create-user.dto.ts ---
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import {
+  IsEmail,
+  IsEnum,
+  IsOptional,
+  IsString,
+  MaxLength,
+  MinLength,
+} from 'class-validator';
+import { UserRoleEnum } from 'src/common/enum';
+
+export class CreateUserDto {
+  @IsString()
+  @MinLength(3)
+  @MaxLength(50)
+  @ApiProperty({
+    description: 'Name of the user',
+    example: 'John Doe',
+  })
+  name!: string;
+
+  @IsEmail()
+  @ApiProperty({
+    description: 'Email address of the user',
+    example: 'john.doe@example.com',
+  })
+  email!: string;
+
+  @IsString()
+  @ApiProperty({
+    description: 'Password for the user account',
+    example: '12345678',
+  })
+  password!: string;
+
+  @IsString()
+  @IsOptional()
+  @ApiPropertyOptional({
+    description: 'Image key of the user',
+    example: 'b1_9a2f1b8415412',
+  })
+  imageKey?: string;
+
+  @IsString()
+  @IsOptional()
+  @ApiPropertyOptional({
+    description: 'Referral code used by this user during registration',
+    example: 'ARIF2026',
+  })
+  referralCode?: string;
+}
+
+export class CreateUserByAdminDto extends CreateUserDto {
+  @ApiProperty({ enum: UserRoleEnum })
+  @IsEnum(UserRoleEnum)
+  role!: UserRoleEnum;
+}
+
+=== OTP TOKEN MODEL ===
+
+--- MODEL: OtpToken ---
+model OtpToken {
+  id        String  @id @default(uuid())
+  email     String
+  tokenHash String
+  type      OtpType
+
+  expiresAt DateTime
+  usedAt    DateTime?
+
+  createdAt DateTime @default(now())
+
+  @@index([email, type])
+  @@index([expiresAt])
+}
+
+--- MODEL: UserCreditWallet ---
+model UserCreditWallet {
+  id                      String   @id @default(cuid())
+  userId                  String   @unique
+  subscriptionTaskCredits Int      @default(0)
+  earnedTaskCredits       Int      @default(0)
+  purchasedTaskCredits    Int      @default(0)
+  referralTaskCredits     Int      @default(0)
+  visibilityCredits       Int      @default(0)
+  createdAt               DateTime @default(now())
+  updatedAt               DateTime @updatedAt
+
+  user                      User                      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  subscriptionCreditBatches SubscriptionCreditBatch[]
+  creditLogs                CreditLog[]
+}
+
+=== REGISTRATION EMAIL SIDE EFFECTS ===
+src/modules/auth/auth.service.ts-21-
+src/modules/auth/auth.service.ts-22-@Injectable()
+src/modules/auth/auth.service.ts-23-export class AuthService {
+src/modules/auth/auth.service.ts-24-  constructor(
+src/modules/auth/auth.service.ts-25-    private readonly prisma: PrismaService,
+src/modules/auth/auth.service.ts-26-    private jwtService: JwtService,
+src/modules/auth/auth.service.ts-27-    private readonly mail: MailService,
+src/modules/auth/auth.service.ts-28-    private readonly messagingGateway: MessagingGateway,
+src/modules/auth/auth.service.ts-29-    private readonly s3: AwsS3Service,
+src/modules/auth/auth.service.ts-30-  ) {}
+src/modules/auth/auth.service.ts-31-
+src/modules/auth/auth.service.ts-32-  generateJwtToken(payload: JwtPayload) {
+src/modules/auth/auth.service.ts-33-    return this.jwtService.sign({
+src/modules/auth/auth.service.ts-34-      id: payload.id,
+src/modules/auth/auth.service.ts-35-      email: payload.email,
+src/modules/auth/auth.service.ts-36-      role: payload.role,
+src/modules/auth/auth.service.ts-37-      sessionId: payload.sessionId,
+src/modules/auth/auth.service.ts-38-    });
+src/modules/auth/auth.service.ts-39-  }
+src/modules/auth/auth.service.ts-40-
+src/modules/auth/auth.service.ts:41:  private generateOtp() {
+src/modules/auth/auth.service.ts-42-    const otp = Math.floor(100000 + Math.random() * 900000).toString();
+src/modules/auth/auth.service.ts-43-
+src/modules/auth/auth.service.ts:44:    const otpExpiry = new Date(Date.now() + 10 * 60 * 1000); // OTP validity 10 minutes
+src/modules/auth/auth.service.ts-45-
+src/modules/auth/auth.service.ts:46:    return { otp, otpExpiry };
+src/modules/auth/auth.service.ts-47-  }
+src/modules/auth/auth.service.ts-48-
+src/modules/auth/auth.service.ts-49-  private buildReferralCodeBase(name: string, email: string) {
+src/modules/auth/auth.service.ts-50-    const source = name || email.split('@')[0] || 'user';
+src/modules/auth/auth.service.ts-51-    const cleaned = source.replace(/[^a-zA-Z0-9]/g, '').toUpperCase();
+src/modules/auth/auth.service.ts-52-
+src/modules/auth/auth.service.ts-53-    return (cleaned || 'USER').slice(0, 6);
+src/modules/auth/auth.service.ts-54-  }
+src/modules/auth/auth.service.ts-55-
+src/modules/auth/auth.service.ts-56-  private generateReferralCodeCandidate(base: string) {
+src/modules/auth/auth.service.ts-57-    const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+src/modules/auth/auth.service.ts-58-    const suffix = Array.from({ length: 4 }, () => {
+src/modules/auth/auth.service.ts-59-      return alphabet[Math.floor(Math.random() * alphabet.length)];
+src/modules/auth/auth.service.ts-60-    }).join('');
+src/modules/auth/auth.service.ts-61-
+src/modules/auth/auth.service.ts-62-    return `${base}${suffix}`;
+src/modules/auth/auth.service.ts-63-  }
+src/modules/auth/auth.service.ts-64-
+src/modules/auth/auth.service.ts-65-  private async generateUniqueReferralCode(
+src/modules/auth/auth.service.ts-66-    tx: Prisma.TransactionClient,
+--
+src/modules/auth/auth.service.ts-123-    }
+src/modules/auth/auth.service.ts-124-
+src/modules/auth/auth.service.ts-125-    const device = `${deviceName} (${os})`;
+src/modules/auth/auth.service.ts-126-
+src/modules/auth/auth.service.ts-127-    return {
+src/modules/auth/auth.service.ts-128-      ip,
+src/modules/auth/auth.service.ts-129-      device,
+src/modules/auth/auth.service.ts-130-      userAgent: userAgentRaw,
+src/modules/auth/auth.service.ts-131-    };
+src/modules/auth/auth.service.ts-132-  }
+src/modules/auth/auth.service.ts-133-
+src/modules/auth/auth.service.ts-134-  async create(createUserDto: CreateUserDto) {
+src/modules/auth/auth.service.ts-135-    const existingUser = await this.prisma.user.findUnique({
+src/modules/auth/auth.service.ts-136-      where: { email: createUserDto.email },
+src/modules/auth/auth.service.ts-137-    });
+src/modules/auth/auth.service.ts-138-
+src/modules/auth/auth.service.ts-139-    if (existingUser) {
+src/modules/auth/auth.service.ts-140-      throw new ConflictException('User already exist');
+src/modules/auth/auth.service.ts-141-    }
+src/modules/auth/auth.service.ts-142-
+src/modules/auth/auth.service.ts:143:    const { otp, otpExpiry } = this.generateOtp();
+src/modules/auth/auth.service.ts-144-
+src/modules/auth/auth.service.ts-145-    const otpHash = await bcrypt.hash(otp, 10);
+src/modules/auth/auth.service.ts-146-
+src/modules/auth/auth.service.ts-147-    const hashPassword = await bcrypt.hash(createUserDto.password, 10);
+src/modules/auth/auth.service.ts-148-    const imageKey = createUserDto.imageKey?.trim() || '';
+src/modules/auth/auth.service.ts-149-
+src/modules/auth/auth.service.ts-150-    if (imageKey && !imageKey.startsWith('auth/')) {
+src/modules/auth/auth.service.ts-151-      throw new BadRequestException('Invalid image key');
+src/modules/auth/auth.service.ts-152-    }
+src/modules/auth/auth.service.ts-153-
+src/modules/auth/auth.service.ts-154-    await this.prisma.$transaction(async (tx) => {
+src/modules/auth/auth.service.ts-155-      const ownReferralCode = await this.generateUniqueReferralCode(
+src/modules/auth/auth.service.ts-156-        tx,
+src/modules/auth/auth.service.ts-157-        createUserDto.name,
+src/modules/auth/auth.service.ts-158-        createUserDto.email,
+src/modules/auth/auth.service.ts-159-      );
+src/modules/auth/auth.service.ts-160-      const referredByCode = createUserDto.referralCode?.trim().toUpperCase();
+src/modules/auth/auth.service.ts-161-
+src/modules/auth/auth.service.ts-162-      const referrer = referredByCode
+src/modules/auth/auth.service.ts-163-        ? await tx.user.findUnique({
+--
+src/modules/auth/auth.service.ts-201-          visibilityCredits: 0,
+src/modules/auth/auth.service.ts-202-        },
+src/modules/auth/auth.service.ts-203-      });
+src/modules/auth/auth.service.ts-204-
+src/modules/auth/auth.service.ts-205-      if (referrer && referredByCode) {
+src/modules/auth/auth.service.ts-206-        await tx.userReferral.create({
+src/modules/auth/auth.service.ts-207-          data: {
+src/modules/auth/auth.service.ts-208-            referrerUserId: referrer.id,
+src/modules/auth/auth.service.ts-209-            referredUserId: createdUser.id,
+src/modules/auth/auth.service.ts-210-            codeUsed: referredByCode,
+src/modules/auth/auth.service.ts-211-          },
+src/modules/auth/auth.service.ts-212-        });
+src/modules/auth/auth.service.ts-213-      }
+src/modules/auth/auth.service.ts-214-
+src/modules/auth/auth.service.ts-215-      // UserMatchingProfile is intentionally disabled until the marketplace algorithm rollout.
+src/modules/auth/auth.service.ts-216-
+src/modules/auth/auth.service.ts-217-      // delete previous OTPs (important)
+src/modules/auth/auth.service.ts-218-      await tx.otpToken.deleteMany({
+src/modules/auth/auth.service.ts-219-        where: {
+src/modules/auth/auth.service.ts-220-          email: createUserDto.email,
+src/modules/auth/auth.service.ts:221:          type: 'EMAIL_VERIFICATION',
+src/modules/auth/auth.service.ts-222-          usedAt: null,
+src/modules/auth/auth.service.ts-223-        },
+src/modules/auth/auth.service.ts-224-      });
+src/modules/auth/auth.service.ts-225-
+src/modules/auth/auth.service.ts-226-      await tx.otpToken.create({
+src/modules/auth/auth.service.ts-227-        data: {
+src/modules/auth/auth.service.ts-228-          email: createUserDto.email,
+src/modules/auth/auth.service.ts-229-          tokenHash: otpHash,
+src/modules/auth/auth.service.ts:230:          expiresAt: otpExpiry,
+src/modules/auth/auth.service.ts:231:          type: 'EMAIL_VERIFICATION',
+src/modules/auth/auth.service.ts-232-        },
+src/modules/auth/auth.service.ts-233-      });
+src/modules/auth/auth.service.ts-234-    });
+src/modules/auth/auth.service.ts-235-
+src/modules/auth/auth.service.ts-236-    // 🔥 send email async (DO NOT await)
+src/modules/auth/auth.service.ts:237:    this.mail.sendVerificationEmail(createUserDto.email, {
+src/modules/auth/auth.service.ts-238-      name: createUserDto.name,
+src/modules/auth/auth.service.ts-239-      otp,
+src/modules/auth/auth.service.ts-240-    });
+src/modules/auth/auth.service.ts-241-
+src/modules/auth/auth.service.ts-242-    return sendResponse(
+src/modules/auth/auth.service.ts-243-      'User registered. Check your email for verification OTP.',
+src/modules/auth/auth.service.ts-244-    );
+src/modules/auth/auth.service.ts-245-  }
+src/modules/auth/auth.service.ts-246-
+src/modules/auth/auth.service.ts-247-  async verifyRegisterOtp(payload: VerifyOtpDto) {
+src/modules/auth/auth.service.ts-248-    const user = await this.prisma.user.findUnique({
+src/modules/auth/auth.service.ts-249-      where: { email: payload.email },
+src/modules/auth/auth.service.ts-250-    });
+src/modules/auth/auth.service.ts-251-
+src/modules/auth/auth.service.ts-252-    if (!user) {
+src/modules/auth/auth.service.ts-253-      throw new NotFoundException('User not found');
+src/modules/auth/auth.service.ts-254-    }
+src/modules/auth/auth.service.ts-255-
+src/modules/auth/auth.service.ts-256-    if (user.isVerified) {
+src/modules/auth/auth.service.ts-257-      throw new ConflictException('User already verified');
+src/modules/auth/auth.service.ts-258-    }
+src/modules/auth/auth.service.ts-259-
+src/modules/auth/auth.service.ts-260-    const otpRecord = await this.prisma.otpToken.findFirst({
+src/modules/auth/auth.service.ts-261-      where: {
+src/modules/auth/auth.service.ts-262-        email: payload.email,
+src/modules/auth/auth.service.ts:263:        type: 'EMAIL_VERIFICATION',
+src/modules/auth/auth.service.ts-264-        usedAt: null,
+src/modules/auth/auth.service.ts-265-        expiresAt: { gt: new Date() },
+src/modules/auth/auth.service.ts-266-      },
+src/modules/auth/auth.service.ts-267-      orderBy: { createdAt: 'desc' }, // ✅ always latest OTP
+src/modules/auth/auth.service.ts-268-    });
+src/modules/auth/auth.service.ts-269-
+src/modules/auth/auth.service.ts-270-    if (!otpRecord) {
+src/modules/auth/auth.service.ts-271-      throw new BadRequestException(
+src/modules/auth/auth.service.ts-272-        'OTP expired or not found, please request a new one',
+src/modules/auth/auth.service.ts-273-      );
+src/modules/auth/auth.service.ts-274-    }
+src/modules/auth/auth.service.ts-275-
+src/modules/auth/auth.service.ts-276-    const isOtpValid = await bcrypt.compare(payload.otp, otpRecord.tokenHash);
+src/modules/auth/auth.service.ts-277-
+src/modules/auth/auth.service.ts-278-    // 🔐 OPTIONAL: increment attempts
+src/modules/auth/auth.service.ts-279-    if (!isOtpValid) {
+src/modules/auth/auth.service.ts-280-      throw new BadRequestException('Invalid OTP');
+src/modules/auth/auth.service.ts-281-    }
+src/modules/auth/auth.service.ts-282-
+src/modules/auth/auth.service.ts-283-    const result = await this.prisma.$transaction(async (tx) => {
+src/modules/auth/auth.service.ts-284-      // mark all OTPs as used (invalidate others)
+src/modules/auth/auth.service.ts-285-      await tx.otpToken.updateMany({
+src/modules/auth/auth.service.ts-286-        where: {
+src/modules/auth/auth.service.ts-287-          email: payload.email,
+src/modules/auth/auth.service.ts:288:          type: 'EMAIL_VERIFICATION',
+src/modules/auth/auth.service.ts-289-          usedAt: null,
+src/modules/auth/auth.service.ts-290-        },
+src/modules/auth/auth.service.ts-291-        data: { usedAt: new Date() },
+src/modules/auth/auth.service.ts-292-      });
+src/modules/auth/auth.service.ts-293-
+src/modules/auth/auth.service.ts-294-      const updatedUser = await tx.user.update({
+src/modules/auth/auth.service.ts-295-        where: { email: payload.email },
+src/modules/auth/auth.service.ts-296-        data: {
+src/modules/auth/auth.service.ts-297-          isVerified: true,
+src/modules/auth/auth.service.ts-298-          status: 'ACTIVE',
+src/modules/auth/auth.service.ts-299-        },
+src/modules/auth/auth.service.ts-300-        select: {
+src/modules/auth/auth.service.ts-301-          id: true,
+src/modules/auth/auth.service.ts-302-          name: true,
+src/modules/auth/auth.service.ts-303-          email: true,
+src/modules/auth/auth.service.ts-304-          role: true,
+src/modules/auth/auth.service.ts-305-        },
+src/modules/auth/auth.service.ts-306-      });
+src/modules/auth/auth.service.ts-307-
+src/modules/auth/auth.service.ts-308-      return updatedUser;
+--
+src/modules/auth/auth.service.ts-504-      where: { email },
+src/modules/auth/auth.service.ts-505-      select: {
+src/modules/auth/auth.service.ts-506-        isVerified: true,
+src/modules/auth/auth.service.ts-507-        name: true,
+src/modules/auth/auth.service.ts-508-      },
+src/modules/auth/auth.service.ts-509-    });
+src/modules/auth/auth.service.ts-510-
+src/modules/auth/auth.service.ts-511-    if (!user) {
+src/modules/auth/auth.service.ts-512-      throw new NotFoundException('User not found');
+src/modules/auth/auth.service.ts-513-    }
+src/modules/auth/auth.service.ts-514-
+src/modules/auth/auth.service.ts-515-    if (user.isVerified) {
+src/modules/auth/auth.service.ts-516-      throw new ConflictException('User already verified');
+src/modules/auth/auth.service.ts-517-    }
+src/modules/auth/auth.service.ts-518-
+src/modules/auth/auth.service.ts-519-    const now = new Date();
+src/modules/auth/auth.service.ts-520-
+src/modules/auth/auth.service.ts-521-    const lastOtp = await this.prisma.otpToken.findFirst({
+src/modules/auth/auth.service.ts-522-      where: {
+src/modules/auth/auth.service.ts-523-        email,
+src/modules/auth/auth.service.ts:524:        type: 'EMAIL_VERIFICATION',
+src/modules/auth/auth.service.ts-525-      },
+src/modules/auth/auth.service.ts-526-      orderBy: { createdAt: 'desc' },
+src/modules/auth/auth.service.ts-527-    });
+src/modules/auth/auth.service.ts-528-
+src/modules/auth/auth.service.ts-529-    // 🚫 Cooldown (60 sec)
+src/modules/auth/auth.service.ts-530-    if (lastOtp && now.getTime() - lastOtp.createdAt.getTime() < 60 * 1000) {
+src/modules/auth/auth.service.ts-531-      throw new BadRequestException(
+src/modules/auth/auth.service.ts-532-        'Please wait before requesting another OTP',
+src/modules/auth/auth.service.ts-533-      );
+src/modules/auth/auth.service.ts-534-    }
+src/modules/auth/auth.service.ts-535-
+src/modules/auth/auth.service.ts:536:    const { otp, otpExpiry } = this.generateOtp();
+src/modules/auth/auth.service.ts-537-    const otpHash = await bcrypt.hash(otp, 10);
+src/modules/auth/auth.service.ts-538-
+src/modules/auth/auth.service.ts-539-    await this.prisma.$transaction(async (tx) => {
+src/modules/auth/auth.service.ts-540-      await tx.otpToken.deleteMany({
+src/modules/auth/auth.service.ts-541-        where: {
+src/modules/auth/auth.service.ts-542-          email,
+src/modules/auth/auth.service.ts:543:          type: 'EMAIL_VERIFICATION',
+src/modules/auth/auth.service.ts-544-          usedAt: null,
+src/modules/auth/auth.service.ts-545-        },
+src/modules/auth/auth.service.ts-546-      });
+src/modules/auth/auth.service.ts-547-
+src/modules/auth/auth.service.ts-548-      await tx.otpToken.create({
+src/modules/auth/auth.service.ts-549-        data: {
+src/modules/auth/auth.service.ts-550-          email,
+src/modules/auth/auth.service.ts-551-          tokenHash: otpHash,
+src/modules/auth/auth.service.ts:552:          expiresAt: otpExpiry,
+src/modules/auth/auth.service.ts:553:          type: 'EMAIL_VERIFICATION',
+src/modules/auth/auth.service.ts-554-        },
+src/modules/auth/auth.service.ts-555-      });
+src/modules/auth/auth.service.ts-556-    });
+src/modules/auth/auth.service.ts-557-
+src/modules/auth/auth.service.ts-558-    // 🔥 async email (non-blocking)
+src/modules/auth/auth.service.ts:559:    this.mail.sendVerificationEmail(email, {
+src/modules/auth/auth.service.ts-560-      name: user.name,
+src/modules/auth/auth.service.ts-561-      otp,
+src/modules/auth/auth.service.ts-562-    });
+src/modules/auth/auth.service.ts-563-
+src/modules/auth/auth.service.ts-564-    return sendResponse(
+src/modules/auth/auth.service.ts-565-      'Verification OTP resent successfully. Check your email.',
+src/modules/auth/auth.service.ts-566-    );
+src/modules/auth/auth.service.ts-567-  }
+src/modules/auth/auth.service.ts-568-
+src/modules/auth/auth.service.ts-569-  async logOut(userId: string, sessionId: string) {
+src/modules/auth/auth.service.ts-570-    const result = await this.prisma.session.updateMany({
+src/modules/auth/auth.service.ts-571-      where: {
+src/modules/auth/auth.service.ts-572-        id: sessionId,
+src/modules/auth/auth.service.ts-573-        userId,
+src/modules/auth/auth.service.ts-574-        logoutAt: null,
+src/modules/auth/auth.service.ts-575-      },
+src/modules/auth/auth.service.ts-576-      data: {
+src/modules/auth/auth.service.ts-577-        logoutAt: new Date(),
+src/modules/auth/auth.service.ts-578-      },
+src/modules/auth/auth.service.ts-579-    });
+--
+src/modules/auth/password.service.ts-4-  NotFoundException,
+src/modules/auth/password.service.ts-5-} from '@nestjs/common';
+src/modules/auth/password.service.ts-6-import { PrismaService } from 'src/prisma/prisma.service';
+src/modules/auth/password.service.ts-7-import {
+src/modules/auth/password.service.ts-8-  ChangePasswordDto,
+src/modules/auth/password.service.ts-9-  VerifyForgottenPasswordOtpDto,
+src/modules/auth/password.service.ts-10-} from './dto/change-password.dto';
+src/modules/auth/password.service.ts-11-import * as bcrypt from 'bcrypt';
+src/modules/auth/password.service.ts-12-import { sendResponse } from 'src/utils/sendResponse';
+src/modules/auth/password.service.ts-13-import { MailService } from 'src/common/utils/mail/mail.service';
+src/modules/auth/password.service.ts-14-import { SetPasswordDto } from './dto/set-password.dto';
+src/modules/auth/password.service.ts-15-import { TempPasswordResetDto } from './dto/temp-password-reset.dto';
+src/modules/auth/password.service.ts-16-
+src/modules/auth/password.service.ts-17-@Injectable()
+src/modules/auth/password.service.ts-18-export class PasswordService {
+src/modules/auth/password.service.ts-19-  constructor(
+src/modules/auth/password.service.ts-20-    private readonly prisma: PrismaService,
+src/modules/auth/password.service.ts-21-    private readonly mail: MailService,
+src/modules/auth/password.service.ts-22-  ) {}
+src/modules/auth/password.service.ts-23-
+src/modules/auth/password.service.ts:24:  private generateOtp() {
+src/modules/auth/password.service.ts-25-    const otp = Math.floor(100000 + Math.random() * 900000).toString();
+src/modules/auth/password.service.ts-26-
+src/modules/auth/password.service.ts:27:    const otpExpiry = new Date(Date.now() + 10 * 60 * 1000); // OTP validity 10 minutes
+src/modules/auth/password.service.ts-28-
+src/modules/auth/password.service.ts:29:    return { otp, otpExpiry };
+src/modules/auth/password.service.ts-30-  }
+src/modules/auth/password.service.ts-31-
+src/modules/auth/password.service.ts-32-  async changePassword(payload: ChangePasswordDto, email: string) {
+src/modules/auth/password.service.ts-33-    const isUserExist = await this.prisma.user.findUnique({
+src/modules/auth/password.service.ts-34-      where: { email },
+src/modules/auth/password.service.ts-35-      select: {
+src/modules/auth/password.service.ts-36-        id: true,
+src/modules/auth/password.service.ts-37-        password: true,
+src/modules/auth/password.service.ts-38-      },
+src/modules/auth/password.service.ts-39-    });
+src/modules/auth/password.service.ts-40-
+src/modules/auth/password.service.ts-41-    if (!isUserExist) {
+src/modules/auth/password.service.ts-42-      throw new NotFoundException('User not found');
+src/modules/auth/password.service.ts-43-    }
+src/modules/auth/password.service.ts-44-
+src/modules/auth/password.service.ts-45-    // Google-only / OAuth-only account
+src/modules/auth/password.service.ts-46-    if (!isUserExist.password) {
+src/modules/auth/password.service.ts-47-      throw new BadRequestException(
+src/modules/auth/password.service.ts-48-        'This account does not support password authentication',
+src/modules/auth/password.service.ts-49-      );
+--
+src/modules/auth/password.service.ts-83-      select: { name: true },
+src/modules/auth/password.service.ts-84-    });
+src/modules/auth/password.service.ts-85-
+src/modules/auth/password.service.ts-86-    const now = new Date();
+src/modules/auth/password.service.ts-87-
+src/modules/auth/password.service.ts-88-    const lastOtp = await this.prisma.otpToken.findFirst({
+src/modules/auth/password.service.ts-89-      where: {
+src/modules/auth/password.service.ts-90-        email,
+src/modules/auth/password.service.ts-91-        type: 'PASSWORD_RESET',
+src/modules/auth/password.service.ts-92-      },
+src/modules/auth/password.service.ts-93-      orderBy: { createdAt: 'desc' },
+src/modules/auth/password.service.ts-94-    });
+src/modules/auth/password.service.ts-95-
+src/modules/auth/password.service.ts-96-    if (lastOtp && now.getTime() - lastOtp.createdAt.getTime() < 60 * 1000) {
+src/modules/auth/password.service.ts-97-      throw new BadRequestException(
+src/modules/auth/password.service.ts-98-        'Please wait before requesting another OTP',
+src/modules/auth/password.service.ts-99-      );
+src/modules/auth/password.service.ts-100-    }
+src/modules/auth/password.service.ts-101-
+src/modules/auth/password.service.ts-102-    if (user) {
+src/modules/auth/password.service.ts:103:      const { otp, otpExpiry } = this.generateOtp();
+src/modules/auth/password.service.ts-104-      const otpHash = await bcrypt.hash(otp, 10);
+src/modules/auth/password.service.ts-105-
+src/modules/auth/password.service.ts-106-      await this.prisma.$transaction(async (tx) => {
+src/modules/auth/password.service.ts-107-        await tx.otpToken.deleteMany({
+src/modules/auth/password.service.ts-108-          where: {
+src/modules/auth/password.service.ts-109-            email,
+src/modules/auth/password.service.ts-110-            type: 'PASSWORD_RESET',
+src/modules/auth/password.service.ts-111-            usedAt: null,
+src/modules/auth/password.service.ts-112-          },
+src/modules/auth/password.service.ts-113-        });
+src/modules/auth/password.service.ts-114-
+src/modules/auth/password.service.ts-115-        await tx.otpToken.create({
+src/modules/auth/password.service.ts-116-          data: {
+src/modules/auth/password.service.ts-117-            email,
+src/modules/auth/password.service.ts-118-            tokenHash: otpHash,
+src/modules/auth/password.service.ts-119-            type: 'PASSWORD_RESET',
+src/modules/auth/password.service.ts:120:            expiresAt: otpExpiry,
+src/modules/auth/password.service.ts-121-          },
+src/modules/auth/password.service.ts-122-        });
+src/modules/auth/password.service.ts-123-      });
+src/modules/auth/password.service.ts-124-
+src/modules/auth/password.service.ts-125-      // async / queue preferred
+src/modules/auth/password.service.ts-126-      this.mail.sendPasswordResetEmail(email, {
+src/modules/auth/password.service.ts-127-        name: user.name,
+src/modules/auth/password.service.ts-128-        otp,
+src/modules/auth/password.service.ts-129-      });
+src/modules/auth/password.service.ts-130-    }
+src/modules/auth/password.service.ts-131-
+src/modules/auth/password.service.ts-132-    return sendResponse(
+src/modules/auth/password.service.ts-133-      'Check your email to reset your password, You have 10 minutes to verify. If you did not receive the email, please check your spam folder.',
+src/modules/auth/password.service.ts-134-    );
+src/modules/auth/password.service.ts-135-  }
+src/modules/auth/password.service.ts-136-
+src/modules/auth/password.service.ts-137-  async verifyForgottenPasswordOtp(payload: VerifyForgottenPasswordOtpDto) {
+src/modules/auth/password.service.ts-138-    const user = await this.prisma.user.findUnique({
+src/modules/auth/password.service.ts-139-      where: {
+src/modules/auth/password.service.ts-140-        email: payload.email,
+
+=== GLOBAL VALIDATION PIPE ===
+src/main.ts-1-import { WsAdapter } from '@nestjs/platform-ws';
+src/main.ts:2:import { ValidationPipe, INestApplication } from '@nestjs/common';
+src/main.ts-3-import { NestFactory } from '@nestjs/core';
+src/main.ts-4-import { GlobalExceptionFilter } from 'src/common/filters/global-exception.filter';
+src/main.ts-5-import { AppModule } from './app.module';
+src/main.ts-6-import { setupSwagger } from './config/swagger.config';
+src/main.ts-7-import { NestExpressApplication } from '@nestjs/platform-express';
+src/main.ts-8-
+src/main.ts-9-export async function createNestApp(): Promise<INestApplication> {
+src/main.ts-10-  const app = await NestFactory.create<NestExpressApplication>(AppModule, {
+src/main.ts-11-    rawBody: true,
+src/main.ts-12-  });
+src/main.ts-13-
+src/main.ts-14-  app.useWebSocketAdapter(new WsAdapter(app));
+src/main.ts-15-  app.useGlobalFilters(new GlobalExceptionFilter());
+src/main.ts-16-  app.set('trust proxy', true); // for ip address retrieval behind proxies/load balancers
+src/main.ts-17-
+src/main.ts-18-  app.useGlobalPipes(
+src/main.ts:19:    new ValidationPipe({
+src/main.ts:20:      transform: true,
+src/main.ts:21:      whitelist: true,
+src/main.ts:22:      // forbidNonWhitelisted: true,
+src/main.ts:23:      transformOptions: {
+src/main.ts-24-        enableImplicitConversion: true,
+src/main.ts-25-      },
+src/main.ts-26-    }),
+src/main.ts-27-  );
+src/main.ts-28-
+src/main.ts-29-  app.enableCors({
+src/main.ts-30-    origin: [
+src/main.ts-31-      'http://localhost:5173',
+src/main.ts-32-      'http://localhost:5174',
+src/main.ts-33-      'http://localhost:5175',
+src/main.ts-34-      'http://localhost:5176',
+src/main.ts-35-      'http://localhost:3000',
+src/main.ts-36-      'https://backlyst-admin.vercel.app',
+src/main.ts-37-      'https://backlyst-frontend.vercel.app',
+src/main.ts-38-      'https://backlystadmin.softvenceomegaforce.cloud',
+src/main.ts-39-      'https://backlystweb.softvenceomegaforce.cloud',
+src/main.ts-40-      'http://3.7.116.63/app',
+src/main.ts-41-    ],
+src/main.ts-42-  });
+src/main.ts-43-
+--
+src/modules/publisher/dto/create-publisher.dto.ts-1-import { ApiProperty } from '@nestjs/swagger';
+src/modules/publisher/dto/create-publisher.dto.ts-2-import {
+src/modules/publisher/dto/create-publisher.dto.ts-3-  IsArray,
+src/modules/publisher/dto/create-publisher.dto.ts-4-  IsString,
+src/modules/publisher/dto/create-publisher.dto.ts-5-  ArrayNotEmpty,
+src/modules/publisher/dto/create-publisher.dto.ts-6-  MaxLength,
+src/modules/publisher/dto/create-publisher.dto.ts-7-  MinLength,
+src/modules/publisher/dto/create-publisher.dto.ts-8-} from 'class-validator';
+src/modules/publisher/dto/create-publisher.dto.ts:9:import { Transform } from 'class-transformer';
+src/modules/publisher/dto/create-publisher.dto.ts-10-
+src/modules/publisher/dto/create-publisher.dto.ts-11-export class CreatePublisherProfile {
+src/modules/publisher/dto/create-publisher.dto.ts-12-  @ApiProperty({
+src/modules/publisher/dto/create-publisher.dto.ts-13-    example: 'Nature & Environmental Stories',
+src/modules/publisher/dto/create-publisher.dto.ts-14-    description: 'Primary topic niche of the publisher for content indexing',
+src/modules/publisher/dto/create-publisher.dto.ts-15-  })
+src/modules/publisher/dto/create-publisher.dto.ts-16-  @IsString()
+src/modules/publisher/dto/create-publisher.dto.ts-17-  @MinLength(5)
+src/modules/publisher/dto/create-publisher.dto.ts-18-  @MaxLength(100)
+src/modules/publisher/dto/create-publisher.dto.ts-19-  nicheSpecialization!: string;
+src/modules/publisher/dto/create-publisher.dto.ts-20-
+src/modules/publisher/dto/create-publisher.dto.ts-21-  @ApiProperty({
+src/modules/publisher/dto/create-publisher.dto.ts-22-    example:
+src/modules/publisher/dto/create-publisher.dto.ts-23-      'Publish stories about nature, wildlife, environmental awareness, and sustainable living to educate and inspire readers.',
+src/modules/publisher/dto/create-publisher.dto.ts-24-    description: 'Short SEO-friendly description of the publisher',
+src/modules/publisher/dto/create-publisher.dto.ts-25-  })
+src/modules/publisher/dto/create-publisher.dto.ts-26-  @IsString()
+src/modules/publisher/dto/create-publisher.dto.ts-27-  @MinLength(20)
+src/modules/publisher/dto/create-publisher.dto.ts-28-  @MaxLength(500)
+src/modules/publisher/dto/create-publisher.dto.ts-29-  bio!: string;
+--
+src/modules/messaging/messaging.controller.ts-11-  Req,
+src/modules/messaging/messaging.controller.ts-12-  Res,
+src/modules/messaging/messaging.controller.ts-13-} from '@nestjs/common';
+src/modules/messaging/messaging.controller.ts-14-import { Request } from 'express';
+src/modules/messaging/messaging.controller.ts-15-import type { Response } from 'express';
+src/modules/messaging/messaging.controller.ts-16-import { MessagingService } from './messaging.service';
+src/modules/messaging/messaging.controller.ts-17-import { UserGuard } from 'src/common/guards/auth/user.guard';
+src/modules/messaging/messaging.controller.ts-18-import { AdminGuard } from 'src/common/guards/auth/admin.guard';
+src/modules/messaging/messaging.controller.ts-19-import { AwsS3Service } from 'src/common/upload-file/aws-s3.service';
+src/modules/messaging/messaging.controller.ts-20-import { sendResponse } from 'src/utils/sendResponse';
+src/modules/messaging/messaging.controller.ts-21-import { JwtPayload } from 'src/types';
+src/modules/messaging/messaging.controller.ts-22-import {
+src/modules/messaging/messaging.controller.ts-23-  ApiBody,
+src/modules/messaging/messaging.controller.ts-24-  ApiOperation,
+src/modules/messaging/messaging.controller.ts-25-  ApiParam,
+src/modules/messaging/messaging.controller.ts-26-  ApiProduces,
+src/modules/messaging/messaging.controller.ts-27-  ApiQuery,
+src/modules/messaging/messaging.controller.ts-28-  ApiTags,
+src/modules/messaging/messaging.controller.ts-29-} from '@nestjs/swagger';
+src/modules/messaging/messaging.controller.ts-30-import { MessagingProducer } from './messaging.producer';
+src/modules/messaging/messaging.controller.ts:31:import { plainToInstance } from 'class-transformer';
+src/modules/messaging/messaging.controller.ts-32-import { validate } from 'class-validator';
+src/modules/messaging/messaging.controller.ts-33-import { SendMessageDto } from './dto/send-message.dto';
+src/modules/messaging/messaging.controller.ts-34-import { ReportMessageDto } from './dto/report-message.dto';
+src/modules/messaging/messaging.controller.ts-35-import { UpdateMessageRegistryStatusDto } from './dto/update-message-registry-status.dto';
+src/modules/messaging/messaging.controller.ts-36-import { ReviewMessageReportDto } from './dto/review-message-report.dto';
+src/modules/messaging/messaging.controller.ts-37-import type { MultipartSendBody } from './message.interface';
+src/modules/messaging/messaging.controller.ts-38-
+src/modules/messaging/messaging.controller.ts-39-@ApiTags('Messaging')
+src/modules/messaging/messaging.controller.ts-40-@Controller('messaging')
+src/modules/messaging/messaging.controller.ts-41-export class MessagingController {
+src/modules/messaging/messaging.controller.ts-42-  constructor(
+src/modules/messaging/messaging.controller.ts-43-    private readonly messagingService: MessagingService,
+src/modules/messaging/messaging.controller.ts-44-    private readonly awsS3Service: AwsS3Service,
+src/modules/messaging/messaging.controller.ts-45-    private readonly messagingProducer: MessagingProducer,
+src/modules/messaging/messaging.controller.ts-46-  ) {}
+src/modules/messaging/messaging.controller.ts-47-
+src/modules/messaging/messaging.controller.ts-48-  private async validateDto<T extends object>(
+src/modules/messaging/messaging.controller.ts-49-    cls: new () => T,
+src/modules/messaging/messaging.controller.ts-50-    payload: unknown,
+src/modules/messaging/messaging.controller.ts-51-  ): Promise<T> {
+--
+src/modules/publisher/dto/update-publisher.dto.ts-1-import { ApiPropertyOptional } from '@nestjs/swagger';
+src/modules/publisher/dto/update-publisher.dto.ts-2-import {
+src/modules/publisher/dto/update-publisher.dto.ts-3-  IsArray,
+src/modules/publisher/dto/update-publisher.dto.ts-4-  IsOptional,
+src/modules/publisher/dto/update-publisher.dto.ts-5-  IsString,
+src/modules/publisher/dto/update-publisher.dto.ts-6-  MaxLength,
+src/modules/publisher/dto/update-publisher.dto.ts-7-  MinLength,
+src/modules/publisher/dto/update-publisher.dto.ts-8-} from 'class-validator';
+src/modules/publisher/dto/update-publisher.dto.ts:9:import { Transform } from 'class-transformer';
+src/modules/publisher/dto/update-publisher.dto.ts-10-
+src/modules/publisher/dto/update-publisher.dto.ts-11-export class UpdatePublisherProfile {
+src/modules/publisher/dto/update-publisher.dto.ts-12-  @ApiPropertyOptional({
+src/modules/publisher/dto/update-publisher.dto.ts-13-    example: 'Nature & Environmental Stories',
+src/modules/publisher/dto/update-publisher.dto.ts-14-    description: 'Primary topic niche of the publisher for content indexing',
+src/modules/publisher/dto/update-publisher.dto.ts-15-  })
+src/modules/publisher/dto/update-publisher.dto.ts-16-  @IsOptional()
+src/modules/publisher/dto/update-publisher.dto.ts-17-  @IsString()
+src/modules/publisher/dto/update-publisher.dto.ts-18-  @MinLength(5)
+src/modules/publisher/dto/update-publisher.dto.ts-19-  @MaxLength(100)
+src/modules/publisher/dto/update-publisher.dto.ts-20-  nicheSpecialization?: string;
+src/modules/publisher/dto/update-publisher.dto.ts-21-
+src/modules/publisher/dto/update-publisher.dto.ts-22-  @ApiPropertyOptional({
+src/modules/publisher/dto/update-publisher.dto.ts-23-    example:
+src/modules/publisher/dto/update-publisher.dto.ts-24-      'Publish stories about nature, wildlife, environmental awareness, and sustainable living to educate and inspire readers.',
+src/modules/publisher/dto/update-publisher.dto.ts-25-    description: 'Short SEO-friendly description of the publisher',
+src/modules/publisher/dto/update-publisher.dto.ts-26-  })
+src/modules/publisher/dto/update-publisher.dto.ts-27-  @IsOptional()
+src/modules/publisher/dto/update-publisher.dto.ts-28-  @IsString()
+src/modules/publisher/dto/update-publisher.dto.ts-29-  @MinLength(20)
+--
+src/modules/provider-dashboard/dto/get-provider-dashboard-activity-query.dto.ts-1-import { TaskFlowEventType } from '@prisma/client';
+src/modules/provider-dashboard/dto/get-provider-dashboard-activity-query.dto.ts-2-import { ApiPropertyOptional } from '@nestjs/swagger';
+src/modules/provider-dashboard/dto/get-provider-dashboard-activity-query.dto.ts:3:import { Type } from 'class-transformer';
+src/modules/provider-dashboard/dto/get-provider-dashboard-activity-query.dto.ts-4-import {
+src/modules/provider-dashboard/dto/get-provider-dashboard-activity-query.dto.ts-5-  IsEnum,
+src/modules/provider-dashboard/dto/get-provider-dashboard-activity-query.dto.ts-6-  IsISO8601,
+src/modules/provider-dashboard/dto/get-provider-dashboard-activity-query.dto.ts-7-  IsInt,
+src/modules/provider-dashboard/dto/get-provider-dashboard-activity-query.dto.ts-8-  IsOptional,
+src/modules/provider-dashboard/dto/get-provider-dashboard-activity-query.dto.ts-9-  IsUUID,
+src/modules/provider-dashboard/dto/get-provider-dashboard-activity-query.dto.ts-10-  Max,
+src/modules/provider-dashboard/dto/get-provider-dashboard-activity-query.dto.ts-11-  Min,
+src/modules/provider-dashboard/dto/get-provider-dashboard-activity-query.dto.ts-12-} from 'class-validator';
+src/modules/provider-dashboard/dto/get-provider-dashboard-activity-query.dto.ts-13-
+src/modules/provider-dashboard/dto/get-provider-dashboard-activity-query.dto.ts-14-export class GetProviderDashboardActivityQueryDto {
+src/modules/provider-dashboard/dto/get-provider-dashboard-activity-query.dto.ts-15-  @ApiPropertyOptional({
+src/modules/provider-dashboard/dto/get-provider-dashboard-activity-query.dto.ts-16-    example: '44a0874c-0f3a-4c9a-8cd0-e9644c7567cf',
+src/modules/provider-dashboard/dto/get-provider-dashboard-activity-query.dto.ts-17-  })
+src/modules/provider-dashboard/dto/get-provider-dashboard-activity-query.dto.ts-18-  @IsOptional()
+src/modules/provider-dashboard/dto/get-provider-dashboard-activity-query.dto.ts-19-  @IsUUID()
+src/modules/provider-dashboard/dto/get-provider-dashboard-activity-query.dto.ts-20-  websiteId?: string;
+src/modules/provider-dashboard/dto/get-provider-dashboard-activity-query.dto.ts-21-
+src/modules/provider-dashboard/dto/get-provider-dashboard-activity-query.dto.ts-22-  @ApiPropertyOptional({
+src/modules/provider-dashboard/dto/get-provider-dashboard-activity-query.dto.ts-23-    enum: TaskFlowEventType,
+--
+src/main.ts-1-import { WsAdapter } from '@nestjs/platform-ws';
+src/main.ts:2:import { ValidationPipe, INestApplication } from '@nestjs/common';
+src/main.ts-3-import { NestFactory } from '@nestjs/core';
+src/main.ts-4-import { GlobalExceptionFilter } from 'src/common/filters/global-exception.filter';
+src/main.ts-5-import { AppModule } from './app.module';
+src/main.ts-6-import { setupSwagger } from './config/swagger.config';
+src/main.ts-7-import { NestExpressApplication } from '@nestjs/platform-express';
+src/main.ts-8-
+src/main.ts-9-export async function createNestApp(): Promise<INestApplication> {
+src/main.ts-10-  const app = await NestFactory.create<NestExpressApplication>(AppModule, {
+src/main.ts-11-    rawBody: true,
+src/main.ts-12-  });
+src/main.ts-13-
+src/main.ts-14-  app.useWebSocketAdapter(new WsAdapter(app));
+src/main.ts-15-  app.useGlobalFilters(new GlobalExceptionFilter());
+src/main.ts-16-  app.set('trust proxy', true); // for ip address retrieval behind proxies/load balancers
+src/main.ts-17-
+src/main.ts-18-  app.useGlobalPipes(
+src/main.ts:19:    new ValidationPipe({
+src/main.ts:20:      transform: true,
+src/main.ts:21:      whitelist: true,
+src/main.ts:22:      // forbidNonWhitelisted: true,
+src/main.ts:23:      transformOptions: {
+src/main.ts-24-        enableImplicitConversion: true,
+src/main.ts-25-      },
+src/main.ts-26-    }),
+src/main.ts-27-  );
+src/main.ts-28-
+src/main.ts-29-  app.enableCors({
+src/main.ts-30-    origin: [
+src/main.ts-31-      'http://localhost:5173',
+src/main.ts-32-      'http://localhost:5174',
+src/main.ts-33-      'http://localhost:5175',
+src/main.ts-34-      'http://localhost:5176',
+src/main.ts-35-      'http://localhost:3000',
+src/main.ts-36-      'https://backlyst-admin.vercel.app',
+src/main.ts-37-      'https://backlyst-frontend.vercel.app',
+src/main.ts-38-      'https://backlystadmin.softvenceomegaforce.cloud',
+src/main.ts-39-      'https://backlystweb.softvenceomegaforce.cloud',
+src/main.ts-40-      'http://3.7.116.63/app',
+src/main.ts-41-    ],
+src/main.ts-42-  });
+src/main.ts-43-
+--
+src/modules/subscription-plan/admin-subscription-plan/dto/create-admin-subscription-plan.dto.ts-1-import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+src/modules/subscription-plan/admin-subscription-plan/dto/create-admin-subscription-plan.dto.ts:2:import { Type } from 'class-transformer';
+src/modules/subscription-plan/admin-subscription-plan/dto/create-admin-subscription-plan.dto.ts-3-import {
+src/modules/subscription-plan/admin-subscription-plan/dto/create-admin-subscription-plan.dto.ts-4-  IsArray,
+src/modules/subscription-plan/admin-subscription-plan/dto/create-admin-subscription-plan.dto.ts-5-  IsEnum,
+src/modules/subscription-plan/admin-subscription-plan/dto/create-admin-subscription-plan.dto.ts-6-  IsNotEmpty,
+src/modules/subscription-plan/admin-subscription-plan/dto/create-admin-subscription-plan.dto.ts-7-  IsNumber,
+src/modules/subscription-plan/admin-subscription-plan/dto/create-admin-subscription-plan.dto.ts-8-  IsNumberString,
+src/modules/subscription-plan/admin-subscription-plan/dto/create-admin-subscription-plan.dto.ts-9-  IsOptional,
+src/modules/subscription-plan/admin-subscription-plan/dto/create-admin-subscription-plan.dto.ts-10-  IsString,
+src/modules/subscription-plan/admin-subscription-plan/dto/create-admin-subscription-plan.dto.ts-11-  ValidateNested,
+src/modules/subscription-plan/admin-subscription-plan/dto/create-admin-subscription-plan.dto.ts-12-} from 'class-validator';
+src/modules/subscription-plan/admin-subscription-plan/dto/create-admin-subscription-plan.dto.ts-13-
+src/modules/subscription-plan/admin-subscription-plan/dto/create-admin-subscription-plan.dto.ts-14-export enum PlanTierDtoEnum {
+src/modules/subscription-plan/admin-subscription-plan/dto/create-admin-subscription-plan.dto.ts-15-  FREE = 'FREE',
+src/modules/subscription-plan/admin-subscription-plan/dto/create-admin-subscription-plan.dto.ts-16-  SILVER = 'SILVER',
+src/modules/subscription-plan/admin-subscription-plan/dto/create-admin-subscription-plan.dto.ts-17-  GOLD = 'GOLD',
+src/modules/subscription-plan/admin-subscription-plan/dto/create-admin-subscription-plan.dto.ts-18-  PLATINUM = 'PLATINUM',
+src/modules/subscription-plan/admin-subscription-plan/dto/create-admin-subscription-plan.dto.ts-19-  ENTERPRISE = 'ENTERPRISE',
+src/modules/subscription-plan/admin-subscription-plan/dto/create-admin-subscription-plan.dto.ts-20-}
+src/modules/subscription-plan/admin-subscription-plan/dto/create-admin-subscription-plan.dto.ts-21-
+src/modules/subscription-plan/admin-subscription-plan/dto/create-admin-subscription-plan.dto.ts-22-export enum BillingIntervalDtoEnum {
+--
+src/modules/user/dto/update-notification-preferences.dto.ts-1-import { ApiPropertyOptional } from '@nestjs/swagger';
+src/modules/user/dto/update-notification-preferences.dto.ts:2:import { Transform } from 'class-transformer';
+src/modules/user/dto/update-notification-preferences.dto.ts-3-import { IsBoolean, IsOptional } from 'class-validator';
+src/modules/user/dto/update-notification-preferences.dto.ts-4-
+src/modules/user/dto/update-notification-preferences.dto.ts-5-export class UpdateNotificationPreferencesDto {
+src/modules/user/dto/update-notification-preferences.dto.ts-6-  @ApiPropertyOptional({ example: true })
+src/modules/user/dto/update-notification-preferences.dto.ts-7-  @IsOptional()
+src/modules/user/dto/update-notification-preferences.dto.ts-8-  @IsBoolean()
+src/modules/user/dto/update-notification-preferences.dto.ts-9-  @Transform(({ value }) => value === 'true' || value === true)
+src/modules/user/dto/update-notification-preferences.dto.ts-10-  notificationTaskStatusUpdates?: boolean;
+src/modules/user/dto/update-notification-preferences.dto.ts-11-
+src/modules/user/dto/update-notification-preferences.dto.ts-12-  @ApiPropertyOptional({ example: true })
+src/modules/user/dto/update-notification-preferences.dto.ts-13-  @IsOptional()
+src/modules/user/dto/update-notification-preferences.dto.ts-14-  @IsBoolean()
+src/modules/user/dto/update-notification-preferences.dto.ts-15-  @Transform(({ value }) => value === 'true' || value === true)
+src/modules/user/dto/update-notification-preferences.dto.ts-16-  notificationCreditBalanceAlerts?: boolean;
+src/modules/user/dto/update-notification-preferences.dto.ts-17-
+src/modules/user/dto/update-notification-preferences.dto.ts-18-  @ApiPropertyOptional({ example: true })
+src/modules/user/dto/update-notification-preferences.dto.ts-19-  @IsOptional()
+src/modules/user/dto/update-notification-preferences.dto.ts-20-  @IsBoolean()
+src/modules/user/dto/update-notification-preferences.dto.ts-21-  @Transform(({ value }) => value === 'true' || value === true)
+src/modules/user/dto/update-notification-preferences.dto.ts-22-  notificationDisputeReviewNotifications?: boolean;
+--
+
+=== PUBLIC REGISTRATION FEATURE FLAGS OR DISABLING LOGIC ===
+
+=== EXISTING REGISTRATION TESTS ===
+test/e2e/marketplace-algorithm.api.spec.ts-979-
+test/e2e/marketplace-algorithm.api.spec.ts-980-    const createRawBody = await createResponse.text();
+test/e2e/marketplace-algorithm.api.spec.ts-981-
+test/e2e/marketplace-algorithm.api.spec.ts-982-    expect(
+test/e2e/marketplace-algorithm.api.spec.ts-983-      createResponse.status(),
+test/e2e/marketplace-algorithm.api.spec.ts-984-      `Admin create-user failed with HTTP ${createResponse.status()}: ${createRawBody.slice(0, 500)}`,
+test/e2e/marketplace-algorithm.api.spec.ts-985-    ).toBe(201);
+test/e2e/marketplace-algorithm.api.spec.ts-986-
+test/e2e/marketplace-algorithm.api.spec.ts-987-    let createBody: any;
+test/e2e/marketplace-algorithm.api.spec.ts-988-
+test/e2e/marketplace-algorithm.api.spec.ts-989-    try {
+test/e2e/marketplace-algorithm.api.spec.ts-990-      createBody = JSON.parse(createRawBody);
+test/e2e/marketplace-algorithm.api.spec.ts-991-    } catch {
+test/e2e/marketplace-algorithm.api.spec.ts-992-      throw new Error(
+test/e2e/marketplace-algorithm.api.spec.ts-993-        `Admin create-user returned non-JSON: ${createRawBody.slice(0, 500)}`,
+test/e2e/marketplace-algorithm.api.spec.ts-994-      );
+test/e2e/marketplace-algorithm.api.spec.ts-995-    }
+test/e2e/marketplace-algorithm.api.spec.ts-996-
+test/e2e/marketplace-algorithm.api.spec.ts-997-    expect(createBody).toMatchObject({
+test/e2e/marketplace-algorithm.api.spec.ts-998-      success: true,
+test/e2e/marketplace-algorithm.api.spec.ts:999:      message: 'User Registration Successfully, User can login now.',
+test/e2e/marketplace-algorithm.api.spec.ts-1000-      data: {
+test/e2e/marketplace-algorithm.api.spec.ts-1001-        result: {
+test/e2e/marketplace-algorithm.api.spec.ts-1002-          name: fixedUser.name,
+test/e2e/marketplace-algorithm.api.spec.ts-1003-          email: fixedUser.email,
+test/e2e/marketplace-algorithm.api.spec.ts-1004-          status: 'ACTIVE',
+test/e2e/marketplace-algorithm.api.spec.ts-1005-          isVerified: true,
+test/e2e/marketplace-algorithm.api.spec.ts-1006-        },
+test/e2e/marketplace-algorithm.api.spec.ts-1007-      },
+test/e2e/marketplace-algorithm.api.spec.ts-1008-    });
+test/e2e/marketplace-algorithm.api.spec.ts-1009-
+test/e2e/marketplace-algorithm.api.spec.ts-1010-    const responseUser = createBody?.data?.result;
+test/e2e/marketplace-algorithm.api.spec.ts-1011-
+test/e2e/marketplace-algorithm.api.spec.ts-1012-    expect(responseUser).toBeTruthy();
+test/e2e/marketplace-algorithm.api.spec.ts-1013-
+test/e2e/marketplace-algorithm.api.spec.ts-1014-    // These soft assertions intentionally expose the current source defects
+test/e2e/marketplace-algorithm.api.spec.ts-1015-    // while allowing the remainder of the persistence contract to run.
+test/e2e/marketplace-algorithm.api.spec.ts-1016-    expect.soft(responseUser?.role).toBe('ADMIN');
+test/e2e/marketplace-algorithm.api.spec.ts-1017-    expect.soft(responseUser).not.toHaveProperty('password');
+test/e2e/marketplace-algorithm.api.spec.ts-1018-
+test/e2e/marketplace-algorithm.api.spec.ts-1019-    const persistedUser = await prisma.user.findUnique({

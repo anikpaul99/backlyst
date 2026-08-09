@@ -1,0 +1,908 @@
+=== REPOSITORY IDENTITY ===
+BRANCH=fix/prisma-migration-history
+HEAD=e807299ffd473fab82e647aca3b8407cd834805d
+
+=== GOOGLE AUTH SERVICE WITH LINE NUMBERS ===
+     1	import { Injectable } from '@nestjs/common';
+     2	import { AuthProvider } from '@prisma/client';
+     3	import { Request } from 'express';
+     4	
+     5	import { PrismaService } from 'src/prisma/prisma.service';
+     6	import { AuthService } from './auth.service';
+     7	
+     8	type GoogleUser = {
+     9	  email: string;
+    10	  firstName?: string;
+    11	  lastName?: string;
+    12	  avatar?: string;
+    13	
+    14	  provider: 'GOOGLE';
+    15	  providerId: string;
+    16	};
+    17	
+    18	@Injectable()
+    19	export class GoogleAuthService {
+    20	  constructor(
+    21	    private readonly prisma: PrismaService,
+    22	    private readonly authService: AuthService,
+    23	  ) {}
+    24	
+    25	  async googleLogin(googleUser: GoogleUser, req: Request) {
+    26	    // 1. find existing provider account first
+    27	    const existingProvider = await this.prisma.authProviderAccount.findUnique({
+    28	      where: {
+    29	        provider_providerId: {
+    30	          provider: AuthProvider.GOOGLE,
+    31	          providerId: googleUser.providerId,
+    32	        },
+    33	      },
+    34	      include: {
+    35	        user: true,
+    36	      },
+    37	    });
+    38	
+    39	    let user = existingProvider?.user ?? null;
+    40	
+    41	    // 2. fallback to email lookup
+    42	    if (!user) {
+    43	      user = await this.prisma.user.findUnique({
+    44	        where: {
+    45	          email: googleUser.email,
+    46	        },
+    47	      });
+    48	    }
+    49	
+    50	    // 3. create user if not exists
+    51	    if (!user) {
+    52	      user = await this.prisma.$transaction(async (tx) => {
+    53	        const createdUser = await tx.user.create({
+    54	          data: {
+    55	            email: googleUser.email,
+    56	            name: `${googleUser.firstName ?? ''} ${googleUser.lastName ?? ''}`.trim(),
+    57	            registrationTime: new Date(),
+    58	            isVerified: true,
+    59	            status: 'ACTIVE',
+    60	          },
+    61	        });
+    62	
+    63	        await tx.userCreditWallet.create({
+    64	          data: {
+    65	            userId: createdUser.id,
+    66	            earnedTaskCredits: 0,
+    67	            visibilityCredits: 0,
+    68	          },
+    69	        });
+    70	
+    71	        // UserMatchingProfile is intentionally disabled until the marketplace algorithm rollout.
+    72	
+    73	        return createdUser;
+    74	      });
+    75	    }
+    76	
+    77	    // 4. ensure provider link exists
+    78	    if (!existingProvider) {
+    79	      await this.prisma.authProviderAccount.create({
+    80	        data: {
+    81	          userId: user.id,
+    82	          provider: AuthProvider.GOOGLE,
+    83	          providerId: googleUser.providerId,
+    84	        },
+    85	      });
+    86	    }
+    87	
+    88	    // 5. create session
+    89	    const { device, ip, userAgent } = this.authService.generateSessionInfo(req);
+    90	
+    91	    const session = await this.prisma.session.create({
+    92	      data: {
+    93	        userId: user.id,
+    94	        device,
+    95	        ipAddress: ip,
+    96	        userAgent,
+    97	        loginAt: new Date(),
+    98	      },
+    99	    });
+   100	
+   101	    // 6. generate jwt
+   102	    return this.authService.generateJwtToken({
+   103	      id: user.id,
+   104	      email: user.email,
+   105	      role: user.role,
+   106	      sessionId: session.id,
+   107	    });
+   108	  }
+   109	}
+
+=== PASSWORD LOGIN ACCOUNT ELIGIBILITY RULES ===
+
+=== GOOGLE PROVIDER ACCOUNT USAGES ===
+
+=== RELEVANT PRISMA MODELS AND ENUMS ===
+
+--- MODEL: User ---
+model User {
+  id                                     String            @id @default(uuid())
+  name                                   String
+  email                                  String            @unique
+  referralCode                           String?           @unique
+  isReferralEnabled                      Boolean           @default(true)
+  role                                   UserRole          @default(USER)
+  companyName                            String?
+  businessType                           UserBusinessType?
+  imageKey                               String?
+  imageUrl                               String?
+  country                                String?
+  phoneNumber                            String?
+  vatUid                                 String?
+  password                               String?
+  notificationTaskStatusUpdates          Boolean           @default(true)
+  notificationCreditBalanceAlerts        Boolean           @default(true)
+  notificationDisputeReviewNotifications Boolean           @default(true)
+  notificationSystemAnnouncements        Boolean           @default(false)
+  taskAutoAcceptTasks                    Boolean           @default(false)
+  taskManualReviewRequired               Boolean           @default(true)
+
+  lastPasswordChangeTime DateTime?
+  registrationTime       DateTime?
+
+  isVerified Boolean    @default(false)
+  status     UserStatus @default(NOT_VERIFIED)
+  isDeleted  Boolean    @default(false)
+
+  suspendStart DateTime?
+  suspendEnd   DateTime?
+
+  punishmentReason String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  creditLogsAsActor      CreditLog[]             @relation("CreditLogActor")
+  adminCreditAdjustments AdminCreditAdjustment[] @relation("AdminCreditAdjustments")
+  referralApprovals      UserReferral[]          @relation("ReferralApprovedBy")
+  referralRevocations    UserReferral[]          @relation("ReferralRevokedBy")
+  adminReferralAuditLogs AdminReferralAuditLog[] @relation("AdminReferralAuditAdmin")
+  referralProgramFreezes ReferralProgramConfig[] @relation("ReferralProgramFrozenBy")
+
+  websiteWalletLockAudits WebsiteWalletLockAudit[] @relation("WebsiteWalletLockAdmin")
+
+  sentMessages           Message[]               @relation("SenderMessages")
+  receivedMessages       Message[]               @relation("ReceiverMessages")
+  messageReports         MessageReport[]         @relation("MessageReporter")
+  notificationsReceived  Notification[]          @relation("UserNotificationsReceived")
+  notificationsActed     Notification[]          @relation("UserNotificationsActed")
+  notificationPreference NotificationPreference?
+  reviewedMessageReports MessageReport[]         @relation("MessageReportReviewer")
+
+  requesterPlacementTasks     PlacementTask[]             @relation("RequesterPlacementTasks")
+  selectedProviderTasks       PlacementTask[]             @relation("SelectedProviderTasks")
+  placementApplications       PlacementApplication[]      @relation("ProviderPlacementApplications")
+  taskFlowsAsRequester        TaskFlow[]                  @relation("TaskFlowRequester")
+  taskFlowsAsProvider         TaskFlow[]                  @relation("TaskFlowProvider")
+  taskFlowsAsActor            TaskFlow[]                  @relation("TaskFlowActor")
+  requestedDeadlineExtensions TaskDeadlineExtension[]     @relation("RequestedDeadlineExtensions")
+  respondedDeadlineExtensions TaskDeadlineExtension[]     @relation("RespondedDeadlineExtensions")
+  creditWallet                UserCreditWallet?
+  creditLogs                  CreditLog[]                 @relation("UserCreditLogs")
+  subscriptionCreditBatches   SubscriptionCreditBatch[]
+  referralsSent               UserReferral[]              @relation("ReferrerUser")
+  referralsReceived           UserReferral[]              @relation("ReferredUser")
+  userGovernanceNotes         UserGovernanceNote[]        @relation("GovernanceNoteSubject")
+  userGovernanceNotesAuthored UserGovernanceNote[]        @relation("GovernanceNoteAdmin")
+  websites                    Website[]
+  weeklyContributions         WebsiteWeeklyContribution[]
+  verifiedPlacements          WebsiteVerifiedPlacement[]
+  websiteActivityStreaks      WebsiteActivityStreak[]
+  generatedAnalyticsReports   AdminAnalyticsReport[]      @relation("AdminGeneratedAnalyticsReports")
+  sessions                    Session[]
+  subscriptions               Subscription[]
+  governanceNotes             AdminUserGovernanceNote[]   @relation("AdminGovernanceNoteSubject")
+  governanceNotesAuthored     AdminUserGovernanceNote[]   @relation("AdminGovernanceNoteAdmin")
+
+  websiteVerifications            WebsiteVerification[]    @relation("AdminUserManualReviews")
+  authProviderAccounts            AuthProviderAccount[]
+  userLegalAcceptances            UserLegalAcceptance[]
+  legalDocumentVersions           LegalDocumentVersion[]
+  websiteMatchingProfiles         WebsiteMatchingProfile[]
+  providerOpportunityImpressions  OpportunityImpression[]  @relation("OpportunityProvider")
+  requesterOpportunityImpressions OpportunityImpression[]  @relation("OpportunityRequester")
+  marketplaceOverridesCreated     MarketplaceOverride[]    @relation("MarketplaceOverrideAdmin")
+
+  publisher Publisher?
+}
+
+--- MODEL: AuthProviderAccount ---
+model AuthProviderAccount {
+  id         String       @id @default(uuid())
+  userId     String
+  provider   AuthProvider
+  providerId String
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerId])
+}
+
+--- MODEL: Session ---
+model Session {
+  id     String @id @default(uuid())
+  userId String
+
+  ipAddress String
+  userAgent String
+  device    String
+
+  loginAt  DateTime  @default(now())
+  logoutAt DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id])
+
+  @@unique([userId, id])
+  @@index([userId])
+}
+
+--- ENUM: AuthProvider ---
+enum AuthProvider {
+  GOOGLE
+}
+
+--- ENUM: UserStatus ---
+enum UserStatus {
+  NOT_VERIFIED
+  ACTIVE
+  BANNED
+  DELETED
+  SUSPENDED
+}
+
+--- ENUM: UserRole ---
+enum UserRole {
+  ADMIN
+  USER
+}
+
+=== ADMIN-CREATED FIXED USER CONTRACT ===
+16-import { MailService } from 'src/common/utils/mail/mail.service';
+17-import { Request } from 'express';
+18-import { MessagingGateway } from '../messaging/messaging.gateway';
+19-import { Prisma } from '@prisma/client';
+20-import { AwsS3Service } from 'src/common/upload-file/aws-s3.service';
+21-
+22-@Injectable()
+23-export class AuthService {
+24-  constructor(
+25-    private readonly prisma: PrismaService,
+26-    private jwtService: JwtService,
+27-    private readonly mail: MailService,
+28-    private readonly messagingGateway: MessagingGateway,
+29-    private readonly s3: AwsS3Service,
+30-  ) {}
+31-
+32-  generateJwtToken(payload: JwtPayload) {
+33-    return this.jwtService.sign({
+34-      id: payload.id,
+35-      email: payload.email,
+36:      role: payload.role,
+37-      sessionId: payload.sessionId,
+38-    });
+39-  }
+40-
+41-  private generateOtp() {
+42-    const otp = Math.floor(100000 + Math.random() * 900000).toString();
+43-
+44-    const otpExpiry = new Date(Date.now() + 10 * 60 * 1000); // OTP validity 10 minutes
+45-
+46-    return { otp, otpExpiry };
+47-  }
+48-
+49-  private buildReferralCodeBase(name: string, email: string) {
+50-    const source = name || email.split('@')[0] || 'user';
+51-    const cleaned = source.replace(/[^a-zA-Z0-9]/g, '').toUpperCase();
+52-
+53-    return (cleaned || 'USER').slice(0, 6);
+54-  }
+55-
+56-  private generateReferralCodeCandidate(base: string) {
+57-    const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+58-    const suffix = Array.from({ length: 4 }, () => {
+59-      return alphabet[Math.floor(Math.random() * alphabet.length)];
+60-    }).join('');
+61-
+62-    return `${base}${suffix}`;
+63-  }
+64-
+65-  private async generateUniqueReferralCode(
+66-    tx: Prisma.TransactionClient,
+67-    name: string,
+68-    email: string,
+69-  ) {
+70-    const base = this.buildReferralCodeBase(name, email);
+71-
+72-    for (let attempt = 0; attempt < 20; attempt++) {
+73-      const referralCode = this.generateReferralCodeCandidate(base);
+74-      const existingUser = await tx.user.findUnique({
+75-        where: { referralCode },
+76-        select: { id: true },
+77-      });
+78-
+79-      if (!existingUser) {
+80-        return referralCode;
+81-      }
+82-    }
+83-
+84-    return `${base}${Date.now().toString(36).toUpperCase()}`;
+85-  }
+86-
+87-  generateSessionInfo(req: Request) {
+88-    const forwarded = req.headers['x-forwarded-for'];
+89-
+90-    const ip =
+91-      typeof forwarded === 'string'
+92-        ? forwarded.split(',')[0].trim()
+93-        : req.socket.remoteAddress || 'unknown';
+94-
+95-    const userAgentRaw = req.headers['user-agent'] ?? 'unknown';
+96-    const ua = userAgentRaw.toLowerCase();
+97-
+98-    let deviceName = 'Desktop';
+99-
+100-    if (ua.includes('ipad') || ua.includes('tablet')) {
+101-      deviceName = 'Tablet';
+102-    } else if (
+103-      ua.includes('mobile') ||
+104-      ua.includes('iphone') ||
+105-      ua.includes('android')
+106-    ) {
+107-      deviceName = 'Mobile';
+108-    }
+109-
+110-    // OS detection
+111-    let os = 'Unknown';
+112-
+113-    if (ua.includes('windows nt')) {
+114-      os = 'Windows';
+115-    } else if (ua.includes('mac os x') || ua.includes('macintosh')) {
+116-      os = 'macOS';
+117-    } else if (ua.includes('android')) {
+118-      os = 'Android';
+119-    } else if (ua.includes('iphone') || ua.includes('ios')) {
+120-      os = 'iOS';
+121-    } else if (ua.includes('linux')) {
+122-      os = 'Linux';
+123-    }
+124-
+125-    const device = `${deviceName} (${os})`;
+126-
+127-    return {
+128-      ip,
+129-      device,
+130-      userAgent: userAgentRaw,
+131-    };
+132-  }
+133-
+134-  async create(createUserDto: CreateUserDto) {
+135-    const existingUser = await this.prisma.user.findUnique({
+136-      where: { email: createUserDto.email },
+137-    });
+138-
+139-    if (existingUser) {
+140-      throw new ConflictException('User already exist');
+141-    }
+142-
+143-    const { otp, otpExpiry } = this.generateOtp();
+144-
+145-    const otpHash = await bcrypt.hash(otp, 10);
+146-
+147-    const hashPassword = await bcrypt.hash(createUserDto.password, 10);
+148-    const imageKey = createUserDto.imageKey?.trim() || '';
+149-
+150-    if (imageKey && !imageKey.startsWith('auth/')) {
+151-      throw new BadRequestException('Invalid image key');
+152-    }
+153-
+154-    await this.prisma.$transaction(async (tx) => {
+155-      const ownReferralCode = await this.generateUniqueReferralCode(
+156-        tx,
+157-        createUserDto.name,
+158-        createUserDto.email,
+159-      );
+160-      const referredByCode = createUserDto.referralCode?.trim().toUpperCase();
+161-
+162-      const referrer = referredByCode
+163-        ? await tx.user.findUnique({
+164-            where: { referralCode: referredByCode },
+165-            select: {
+166-              id: true,
+167-              email: true,
+168-              isReferralEnabled: true,
+169-            },
+170-          })
+171-        : null;
+172-
+173-      if (referredByCode && !referrer) {
+174-        throw new BadRequestException('Invalid referral code');
+175-      }
+176-
+177-      if (referrer?.email === createUserDto.email) {
+178-        throw new BadRequestException('You cannot use your own referral code');
+179-      }
+180-
+181-      if (referrer && !referrer.isReferralEnabled) {
+182-        throw new BadRequestException('Referral code is disabled');
+183-      }
+184-
+185-      const createdUser = await tx.user.create({
+186-        data: {
+--
+277-
+278-    // 🔐 OPTIONAL: increment attempts
+279-    if (!isOtpValid) {
+280-      throw new BadRequestException('Invalid OTP');
+281-    }
+282-
+283-    const result = await this.prisma.$transaction(async (tx) => {
+284-      // mark all OTPs as used (invalidate others)
+285-      await tx.otpToken.updateMany({
+286-        where: {
+287-          email: payload.email,
+288-          type: 'EMAIL_VERIFICATION',
+289-          usedAt: null,
+290-        },
+291-        data: { usedAt: new Date() },
+292-      });
+293-
+294-      const updatedUser = await tx.user.update({
+295-        where: { email: payload.email },
+296-        data: {
+297:          isVerified: true,
+298:          status: 'ACTIVE',
+299-        },
+300-        select: {
+301-          id: true,
+302-          name: true,
+303-          email: true,
+304:          role: true,
+305-        },
+306-      });
+307-
+308-      return updatedUser;
+309-    });
+310-
+311-    return sendResponse('User Verified Successfully', {
+312-      result,
+313-    });
+314-  }
+315-
+316-  async login(payload: LoginDto, req: Request) {
+317-    const isUserExist = await this.prisma.user.findUnique({
+318-      where: { email: payload.email },
+319-      select: {
+320-        id: true,
+321-        email: true,
+322-        password: true,
+323:        isVerified: true,
+324-        status: true,
+325-        isDeleted: true,
+326:        role: true,
+327-      },
+328-    });
+329-
+330-    if (!isUserExist || isUserExist.isDeleted) {
+331-      throw new UnauthorizedException('Invalid Credentials');
+332-    }
+333-
+334-    if (!isUserExist.isVerified) {
+335-      throw new UnauthorizedException(
+336-        'User not verified, Please verify your account first.',
+337-      );
+338-    }
+339-
+340-    if (isUserExist.status !== 'ACTIVE') {
+341-      throw new BadRequestException('User is not active');
+342-    }
+343-
+344-    if (!isUserExist.password) {
+345-      throw new BadRequestException(
+346-        'This account does not support password login',
+347-      );
+348-    }
+349-
+350-    const isPasswordMatch = await bcrypt.compare(
+351-      payload.password,
+352-      isUserExist.password,
+353-    );
+354-
+355-    if (!isPasswordMatch) {
+356-      throw new UnauthorizedException('Invalid Credentials');
+357-    }
+358-
+359-    const { ip, userAgent, device } = this.generateSessionInfo(req);
+360-
+361-    const session = await this.prisma.session.create({
+362-      data: {
+363-        userId: isUserExist.id,
+364-        ipAddress: ip,
+365-        userAgent,
+366-        device,
+367-        loginAt: new Date(),
+368-      },
+369-    });
+370-
+371-    const accessToken = this.generateJwtToken({
+372-      id: isUserExist.id,
+373-      email: isUserExist.email,
+374:      role: isUserExist.role,
+375-      sessionId: session.id,
+376-    });
+377-
+378-    return sendResponse('User logged in successfully', { accessToken });
+379-  }
+380-
+381-  async getMe(userId: string) {
+382-    const user = await this.prisma.user.findUnique({
+383-      where: { id: userId },
+384-      omit: {
+385-        password: true,
+386-        isDeleted: true,
+387:        isVerified: true,
+388-        registrationTime: true,
+389-        createdAt: true,
+390-        updatedAt: true,
+391-        punishmentReason: true,
+392-        suspendStart: true,
+393-        suspendEnd: true,
+394-      },
+395-      include: {
+396-        sessions: {
+397-          where: { logoutAt: null },
+398-          select: {
+399-            id: true,
+400-            ipAddress: true,
+401-            device: true,
+402-            userAgent: true,
+403-            loginAt: true,
+404-            logoutAt: true,
+405-          },
+406-        },
+407-      },
+408-    });
+409-
+410-    if (!user) {
+411-      throw new NotFoundException('User not found');
+412-    }
+413-
+414-    if (user.status !== 'ACTIVE') {
+415-      throw new BadRequestException('User is not active');
+416-    }
+417-
+418-    const signedImageUrl = await this.s3.resolveFileUrl(
+419-      user.imageKey ?? user.imageUrl,
+420-    );
+421-
+422-    return sendResponse('User Information Fetched Successfully', {
+423-      ...user,
+424-      imageUrl: signedImageUrl,
+425-    });
+426-  }
+427-
+428-  async getStatics(id: string) {
+429-    const result = await this.prisma.user.findUnique({
+430-      where: { id },
+431-      select: {
+432-        lastPasswordChangeTime: true,
+433-        registrationTime: true,
+434-        sessions: {
+435-          select: {
+436-            id: true,
+437-            ipAddress: true,
+438-            device: true,
+439-            userAgent: true,
+440-            loginAt: true,
+441-            logoutAt: true,
+442-          },
+443-        },
+444-      },
+445-    });
+446-
+447-    return sendResponse('Profile Information Fetched Successfully', result);
+448-  }
+449-
+450:  async createUserWithoutOtp(createUserByAdmin: CreateUserByAdminDto) {
+451-    const isUserAlreadyExist = await this.prisma.user.findUnique({
+452:      where: { email: createUserByAdmin.email },
+453-    });
+454-
+455-    if (isUserAlreadyExist) {
+456-      throw new ConflictException('User already exist');
+457-    }
+458-
+459:    const hashPassword = await bcrypt.hash(createUserByAdmin.password, 10);
+460-
+461-    const result = await this.prisma.$transaction(async (tx) => {
+462-      const referralCode = await this.generateUniqueReferralCode(
+463-        tx,
+464:        createUserByAdmin.name,
+465:        createUserByAdmin.email,
+466-      );
+467-
+468-      const createdUser = await tx.user.create({
+469-        data: {
+470:          name: createUserByAdmin.name,
+471:          email: createUserByAdmin.email,
+472-          password: hashPassword,
+473:          role: createUserByAdmin.role,
+474:          isVerified: true,
+475-          registrationTime: new Date(),
+476:          status: 'ACTIVE',
+477-          referralCode,
+478-        },
+479-      });
+480-
+481-      await tx.userCreditWallet.create({
+482-        data: {
+483-          userId: createdUser.id,
+484-          earnedTaskCredits: 0,
+485-          visibilityCredits: 0,
+486-        },
+487-      });
+488-
+489-      // UserMatchingProfile is intentionally disabled until the marketplace algorithm rollout.
+490-
+491-      return createdUser;
+492-    });
+493-
+494-    const { password: passwordHashToExclude, ...safeUser } = result;
+495-    void passwordHashToExclude;
+496-
+497-    return sendResponse('User Registration Successfully, User can login now.', {
+498-      result: safeUser,
+499-    });
+500-  }
+501-
+502-  async resendRegistrationVerifyOtp(email: string) {
+503-    const user = await this.prisma.user.findUnique({
+504-      where: { email },
+505-      select: {
+506:        isVerified: true,
+507-        name: true,
+508-      },
+509-    });
+510-
+511-    if (!user) {
+512-      throw new NotFoundException('User not found');
+513-    }
+514-
+515-    if (user.isVerified) {
+516-      throw new ConflictException('User already verified');
+517-    }
+518-
+519-    const now = new Date();
+520-
+521-    const lastOtp = await this.prisma.otpToken.findFirst({
+522-      where: {
+523-        email,
+524-        type: 'EMAIL_VERIFICATION',
+525-      },
+526-      orderBy: { createdAt: 'desc' },
+527-    });
+528-
+529-    // 🚫 Cooldown (60 sec)
+530-    if (lastOtp && now.getTime() - lastOtp.createdAt.getTime() < 60 * 1000) {
+531-      throw new BadRequestException(
+532-        'Please wait before requesting another OTP',
+533-      );
+534-    }
+535-
+536-    const { otp, otpExpiry } = this.generateOtp();
+537-    const otpHash = await bcrypt.hash(otp, 10);
+538-
+539-    await this.prisma.$transaction(async (tx) => {
+540-      await tx.otpToken.deleteMany({
+541-        where: {
+542-          email,
+543-          type: 'EMAIL_VERIFICATION',
+544-          usedAt: null,
+545-        },
+546-      });
+547-
+548-      await tx.otpToken.create({
+549-        data: {
+550-          email,
+551-          tokenHash: otpHash,
+552-          expiresAt: otpExpiry,
+553-          type: 'EMAIL_VERIFICATION',
+554-        },
+555-      });
+556-    });
+557-
+558-    // 🔥 async email (non-blocking)
+559-    this.mail.sendVerificationEmail(email, {
+560-      name: user.name,
+561-      otp,
+562-    });
+563-
+564-    return sendResponse(
+565-      'Verification OTP resent successfully. Check your email.',
+566-    );
+567-  }
+568-
+569-  async logOut(userId: string, sessionId: string) {
+570-    const result = await this.prisma.session.updateMany({
+571-      where: {
+572-        id: sessionId,
+573-        userId,
+574-        logoutAt: null,
+575-      },
+576-      data: {
+577-        logoutAt: new Date(),
+578-      },
+579-    });
+580-
+581-    if (result.count === 0) {
+582-      throw new NotFoundException('Session not found');
+583-    }
+584-
+585-    this.messagingGateway.disconnectSession(sessionId, 'Logged out');
+586-
+587-    return sendResponse('Logged out successfully');
+588-  }
+589-
+590-  async logOutAllDevices(userId: string) {
+591-    const activeSessions = await this.prisma.session.findMany({
+592-      where: {
+593-        userId,
+594-        logoutAt: null,
+595-      },
+596-      select: {
+597-        id: true,
+598-      },
+599-    });
+600-
+601-    if (activeSessions.length === 0) {
+602-      throw new NotFoundException('No active sessions found');
+603-    }
+604-
+605-    await this.prisma.session.updateMany({
+606-      where: {
+607-        userId,
+608-        logoutAt: null,
+609-      },
+610-      data: {
+611-        logoutAt: new Date(),
+612-      },
+613-    });
+614-
+615-    for (const session of activeSessions) {
+616-      this.messagingGateway.disconnectSession(
+617-        session.id,
+618-        'Logged out from all devices',
+619-      );
+620-    }
+621-
+622-    return sendResponse('Logged out from all devices successfully');
+623-  }
+624-
+625-  async logOutSession(userId: string, sessionId: string) {
+626-    const result = await this.prisma.session.updateMany({
+627-      where: {
+628-        id: sessionId,
+629-        userId,
+630-        logoutAt: null,
+631-      },
+632-      data: {
+633-        logoutAt: new Date(),
+634-      },
+635-    });
+636-
+637-    if (result.count === 0) {
+638-      throw new NotFoundException('Session not found');
+639-    }
+640-
+641-    this.messagingGateway.disconnectSession(sessionId, 'Logged out');
+642-
+643-    return sendResponse('Session logged out successfully');
+644-  }
+645-
+646-  async getSessions(userId: string) {
+647-    const activeSessions = await this.prisma.session.findMany({
+648-      where: {
+649-        userId,
+650-        logoutAt: null,
+651-      },
+652-      select: {
+653-        id: true,
+654-        ipAddress: true,
+655-        device: true,
+656-        loginAt: true,
+
+=== GOOGLE STRATEGY VALIDATION CONTRACT ===
+     1	import { Injectable } from '@nestjs/common';
+     2	import { ConfigService } from '@nestjs/config';
+     3	import { PassportStrategy } from '@nestjs/passport';
+     4	import { Profile, Strategy } from 'passport-google-oauth20';
+     5	
+     6	@Injectable()
+     7	export class GoogleStrategy extends PassportStrategy(Strategy, 'google') {
+     8	  constructor(config: ConfigService) {
+     9	    super({
+    10	      clientID: config.getOrThrow<string>('GOOGLE_CLIENT_ID'),
+    11	      clientSecret: config.getOrThrow<string>('GOOGLE_CLIENT_SECRET'),
+    12	      callbackURL: config.getOrThrow<string>('GOOGLE_CALLBACK_URL'),
+    13	      scope: ['email', 'profile'],
+    14	    });
+    15	  }
+    16	
+    17	  validate(_accessToken: string, _refreshToken: string, profile: Profile) {
+    18	    return {
+    19	      email: profile.emails?.[0]?.value,
+    20	
+    21	      firstName: profile.name?.givenName,
+    22	      lastName: profile.name?.familyName,
+    23	
+    24	      avatar: profile.photos?.[0]?.value,
+    25	
+    26	      provider: 'GOOGLE',
+    27	      providerId: profile.id,
+    28	    };
+    29	  }
+    30	}
+
+=== GOOGLE CALLBACK CONTROLLER CONTRACT ===
+231-  @UserGuard()
+232-  @Delete('/sessions/:sessionId')
+233-  @ApiBearerAuth('access_token')
+234-  @ApiOperation({
+235-    summary: 'Logout a specific session',
+236-    description:
+237-      'Logs out a specific session belonging to the authenticated user.',
+238-  })
+239-  logOutSession(
+240-    @CurrentUser('id') userId: string,
+241-    @Param('sessionId') sessionId: string,
+242-  ) {
+243-    return this.authService.logOutSession(userId, sessionId);
+244-  }
+245-
+246:  @Get('google')
+247-  @UseGuards(AuthGuard('google'))
+248-  googleLogin() {}
+249-
+250:  @Get('google/callback')
+251-  @UseGuards(AuthGuard('google'))
+252:  async googleCallback(@Req() req: Request, @Res() res: Response) {
+253-    const accessToken = await this.googleAuthService.googleLogin(
+254-      req.user as any,
+255-      req,
+256-    );
+257-
+258:    const frontendUrl = this.config.getOrThrow<string>('FRONTEND_URL');
+259-
+260-    return res.redirect(`${frontendUrl}/auth/success?token=${accessToken}`);
+261-  }
+262-}
+
+=== EXISTING GOOGLE TESTS ===
+
+=== CURRENT WORKING TREE ===
+ M src/modules/task/marketplace-engine/marketplace-engine.module.ts
+ M tsconfig.build.json
+ M tsconfig.json
+?? docker-compose.dev.yml
+?? docs/marketplace-testing.zip
+?? marketplace-admin-auth-inspection.txt
+?? marketplace-admin-create-user-inspection.txt
+?? marketplace-auth-contract-exact.txt
+?? marketplace-auth-login-inspection.txt
+?? marketplace-backend-evidence.zip
+?? marketplace-credit-inspection.txt
+?? marketplace-google-fixed-user-policy-inspection.txt
+?? marketplace-logout-inspection.txt
+?? marketplace-playwright-exit-inspection.txt
+?? marketplace-public-registration-contract.txt
+?? marketplace-registration-mail-safety-inspection.txt
+?? marketplace-tc-wf-005-artifact-inspection.txt
+?? marketplace-tc-wf-006-inspection.txt
+?? marketplace-tc-wf-007-inspection.txt

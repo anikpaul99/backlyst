@@ -1,0 +1,1762 @@
+=== REPOSITORY GUARD ===
+BRANCH=fix/prisma-migration-history
+HEAD=4c86b2d71f0da73576837294b9686a226505f4b8
+SUBJECT=fix: secure screenshot website verification workflow
+REMOTE_HEAD=4c86b2d71f0da73576837294b9686a226505f4b8
+STAGED_FILES=0
+
+=== MANUAL REVIEW ROUTE CONTRACT ===
+   165	    );
+   166	  }
+   167	
+   168	  @Post('dns/request/:websiteId')
+   169	  @ApiOperation({
+   170	    summary: 'Request website verification via DNS TXT record',
+   171	    description:
+   172	      'Initiates an automated DNS TXT record verification process for the specified website.',
+   173	  })
+   174	  @ApiParam({
+   175	    name: 'websiteId',
+   176	    type: String,
+   177	    description: 'Unique ID of the website',
+   178	    example: 'c1f7b9c2-1234-4abc-9f12-abcdef123456',
+   179	  })
+   180	  async requestDnsVerification(
+   181	    @CurrentUser('id') userId: string,
+   182	    @Param('websiteId') websiteId: string,
+   183	  ) {
+   184	    return this.dnsVerification.requestForDnsVerification(websiteId, userId);
+   185	  }
+   186	
+   187	  @Post('manual-review/request/:websiteId')
+   188	  @ApiOperation({
+   189	    summary: 'Request manual review after failed website verification',
+   190	    description:
+   191	      'Allows a user to request manual admin review after HTML meta tag or DNS TXT verification fails.',
+   192	  })
+   193	  @ApiParam({
+   194	    name: 'websiteId',
+   195	    type: String,
+   196	    description: 'Unique ID of the website',
+   197	    example: 'c1f7b9c2-1234-4abc-9f12-abcdef123456',
+   198	  })
+   199	  async requestManualReview(
+   200	    @CurrentUser('id') userId: string,
+   201	    @Param('websiteId') websiteId: string,
+   202	  ) {
+   203	    return this.websiteVerificationService.requestManualReview(
+   204	      userId,
+   205	      websiteId,
+   206	    );
+   207	  }
+   208	}
+
+=== MANUAL REVIEW SERVICE CONTRACT ===
+   330	    verificationToken: string;
+   331	  } {
+   332	    if (type === 'DNS') {
+   333	      const [metaName, verificationToken] = value.split('=');
+   334	
+   335	      if (!metaName || !verificationToken) {
+   336	        throw new Error('Invalid DNS verification format');
+   337	      }
+   338	
+   339	      return {
+   340	        metaName: metaName.trim(),
+   341	        verificationToken: verificationToken.trim(),
+   342	      };
+   343	    }
+   344	
+   345	    if (type === 'HTML') {
+   346	      const nameMatch = value.match(/name="([^"]+)"/);
+   347	      const contentMatch = value.match(/content="([^"]+)"/);
+   348	
+   349	      if (!nameMatch || !contentMatch) {
+   350	        throw new Error('Invalid HTML meta tag format');
+   351	      }
+   352	
+   353	      return {
+   354	        metaName: nameMatch[1].trim(),
+   355	        verificationToken: contentMatch[1].trim(),
+   356	      };
+   357	    }
+   358	
+   359	    throw new BadRequestException('Unsupported verification type');
+   360	  }
+   361	
+   362	  async requestManualReview(userId: string, websiteId: string) {
+   363	    return await this.prisma.$transaction(async (tx) => {
+   364	      const website = await tx.website.findUnique({
+   365	        where: { id: websiteId },
+   366	        select: {
+   367	          id: true,
+   368	          authorId: true,
+   369	          isDeleted: true,
+   370	          verificationStatus: true,
+   371	        },
+   372	      });
+   373	
+   374	      if (!website || website.isDeleted) {
+   375	        throw new BadRequestException('Website not found');
+   376	      }
+   377	
+   378	      if (website.authorId !== userId) {
+   379	        throw new BadRequestException('Unauthorized');
+   380	      }
+   381	
+   382	      if (website.verificationStatus === 'VERIFIED') {
+   383	        throw new BadRequestException('Website already verified');
+   384	      }
+   385	
+   386	      if (website.verificationStatus !== 'VERIFICATION_FAILED') {
+   387	        throw new BadRequestException(
+   388	          'Manual review can only be requested after failed verification',
+   389	        );
+   390	      }
+   391	
+   392	      const existingPendingReview = await tx.websiteVerification.findFirst({
+   393	        where: {
+   394	          websiteId: website.id,
+   395	          status: 'REQUESTED_FOR_MANUAL_REVIEW',
+   396	          manuallyReviewedByAdminUserId: null,
+   397	        },
+   398	        select: {
+   399	          id: true,
+   400	        },
+   401	      });
+   402	
+   403	      if (existingPendingReview) {
+   404	        throw new BadRequestException(
+   405	          'A manual review request is already pending',
+   406	        );
+   407	      }
+   408	
+   409	      const failedVerification = await tx.websiteVerification.findFirst({
+   410	        where: {
+   411	          websiteId: website.id,
+   412	          status: 'VERIFICATION_FAILED',
+   413	        },
+   414	        orderBy: {
+   415	          createdAt: 'desc',
+   416	        },
+   417	        select: {
+   418	          type: true,
+   419	        },
+   420	      });
+   421	
+   422	      if (!failedVerification) {
+   423	        throw new BadRequestException('Failed verification request not found');
+   424	      }
+   425	
+   426	      const verification = await tx.websiteVerification.create({
+   427	        data: {
+   428	          websiteId: website.id,
+   429	          type: failedVerification.type,
+   430	          status: 'REQUESTED_FOR_MANUAL_REVIEW',
+   431	          requestedByUserId: userId,
+   432	        },
+   433	      });
+   434	
+   435	      await tx.website.update({
+   436	        where: { id: website.id },
+   437	        data: {
+   438	          verificationStatus: 'PENDING',
+   439	          latestVerificationId: verification.id,
+   440	        },
+   441	      });
+   442	
+   443	      return sendResponse('Manual review request submitted successfully', {
+   444	        websiteId: website.id,
+   445	        websiteVerificationId: verification.id,
+   446	      });
+   447	    });
+   448	  }
+   449	}
+
+=== MANUAL REVIEW ROUTE REGISTRATION COUNT ===
+SOURCE_DECORATOR_COUNT=1
+
+=== VERIFICATION MODEL AND ENUM CONTRACT ===
+prisma/schema/website.prisma-57-
+prisma/schema/website.prisma-58-  createdAt DateTime @default(now())
+prisma/schema/website.prisma-59-  updatedAt DateTime @updatedAt
+prisma/schema/website.prisma-60-
+prisma/schema/website.prisma-61-  isFlag       Boolean @default(false)
+prisma/schema/website.prisma-62-  isWalletLock Boolean @default(false)
+prisma/schema/website.prisma-63-  // NEW SMALL FIELDS
+prisma/schema/website.prisma-64-  rootDomain   String?
+prisma/schema/website.prisma-65-  // LEGACY FIELDS REMOVED IN PHASE 2.5 NORMALIZATION
+prisma/schema/website.prisma-66-  // primaryCategoryKey String?
+prisma/schema/website.prisma-67-  // primaryCategory    WebsiteCategoryKey?     @relation("WebsitePrimaryCategory", fields: [primaryCategoryKey], references: [id])
+prisma/schema/website.prisma-68-  // secondaryCategoryKey String?
+prisma/schema/website.prisma-69-  // secondaryCategory    WebsiteCategoryKey?   @relation("WebsiteSecondaryCategory", fields: [secondaryCategoryKey], references: [id])
+prisma/schema/website.prisma-70-  // marketplaceTagKeys WebsiteMargetPlaceTag[]
+prisma/schema/website.prisma-71-  language     String?
+prisma/schema/website.prisma-72-  domainRating Int?
+prisma/schema/website.prisma-73-
+prisma/schema/website.prisma-74-  @@index([authorId])
+prisma/schema/website.prisma-75-  @@index([marketplaceVisibilityStatus])
+prisma/schema/website.prisma-76-  @@index([visibilityGraceEndsAt])
+prisma/schema/website.prisma-77-  @@index([country])
+prisma/schema/website.prisma-78-  @@index([language])
+prisma/schema/website.prisma-79-  @@index([domainRating])
+prisma/schema/website.prisma-80-}
+prisma/schema/website.prisma-81-
+prisma/schema/website.prisma:82:model WebsiteVerification {
+prisma/schema/website.prisma-83-  id        String @id @default(uuid())
+prisma/schema/website.prisma-84-  websiteId String
+prisma/schema/website.prisma-85-
+prisma/schema/website.prisma-86-  type           WebsiteVerificationType
+prisma/schema/website.prisma-87-  verifiedBy     WebsiteVerificationBy     @default(AUTOMATIC)
+prisma/schema/website.prisma-88-  verifiedAt     DateTime?
+prisma/schema/website.prisma-89-  verifiedDomain String?
+prisma/schema/website.prisma-90-  status         WebsiteVerificationStatus
+prisma/schema/website.prisma-91-  errorMessage   String?
+prisma/schema/website.prisma-92-  responseData   Json?
+prisma/schema/website.prisma-93-
+prisma/schema/website.prisma-94-  screenshotImageKey String?
+prisma/schema/website.prisma-95-
+prisma/schema/website.prisma-96-  requestedByUserId String?
+prisma/schema/website.prisma-97-
+prisma/schema/website.prisma-98-  manuallyReviewedByAdminUserId String?
+prisma/schema/website.prisma-99-  manualReviewNotes             String?
+prisma/schema/website.prisma-100-  rejectReason                  String?
+prisma/schema/website.prisma-101-
+prisma/schema/website.prisma-102-  website                 Website @relation(fields: [websiteId], references: [id], onDelete: Cascade)
+prisma/schema/website.prisma-103-  manuallyReviewedByAdmin User?   @relation("AdminUserManualReviews", fields: [manuallyReviewedByAdminUserId], references: [id])
+prisma/schema/website.prisma-104-
+prisma/schema/website.prisma-105-  createdAt DateTime @default(now())
+prisma/schema/website.prisma-106-  updatedAt DateTime @updatedAt
+prisma/schema/website.prisma-107-
+prisma/schema/website.prisma-108-  @@index([websiteId, type])
+prisma/schema/website.prisma-109-  @@index([status])
+prisma/schema/website.prisma-110-  @@index([websiteId])
+prisma/schema/website.prisma-111-}
+prisma/schema/website.prisma-112-
+prisma/schema/website.prisma:113:model WebsiteVerificationConfig {
+prisma/schema/website.prisma-114-  id                String @id @default("WEBSITE_VERIFICATION_CONFIG")
+prisma/schema/website.prisma-115-  metaName          String @db.VarChar(100)
+prisma/schema/website.prisma-116-  verificationToken String @db.VarChar(255)
+prisma/schema/website.prisma-117-
+prisma/schema/website.prisma-118-  createdAt DateTime @default(now())
+prisma/schema/website.prisma-119-  updatedAt DateTime @updatedAt
+prisma/schema/website.prisma-120-}
+prisma/schema/website.prisma-121-
+prisma/schema/website.prisma-122-// LEGACY MODELS REMOVED IN PHASE 2.5 NORMALIZATION
+prisma/schema/website.prisma-123-// WebsiteCategoryKey and WebsiteMargetPlaceTag are removed.
+prisma/schema/website.prisma-124-
+prisma/schema/website.prisma-125-enum WebsiteVerificationBy {
+prisma/schema/website.prisma-126-  AUTOMATIC
+prisma/schema/website.prisma-127-  MANUAL_BY_ADMIN
+prisma/schema/website.prisma-128-}
+prisma/schema/website.prisma-129-
+prisma/schema/website.prisma:130:enum WebsiteVerificationType {
+prisma/schema/website.prisma-131-  HTML_META_TAG
+prisma/schema/website.prisma-132-  DNS_TXT_RECORD
+prisma/schema/website.prisma-133-  SCREENSHOT_URL
+prisma/schema/website.prisma-134-}
+prisma/schema/website.prisma-135-
+prisma/schema/website.prisma:136:enum WebsiteVerificationStatus {
+prisma/schema/website.prisma-137-  PENDING
+prisma/schema/website.prisma-138-  VERIFIED
+prisma/schema/website.prisma-139-  VERIFICATION_FAILED
+prisma/schema/website.prisma-140-  REQUESTED_FOR_MANUAL_REVIEW
+prisma/schema/website.prisma-141-  APPEALED
+prisma/schema/website.prisma-142-  REJECTED
+prisma/schema/website.prisma-143-}
+
+=== CURRENT SEED IDS AND VERIFICATION FIXTURES ===
+     1	import {
+     2	  PrismaClient,
+     3	  UserRole,
+     4	  WebsiteVerificationStatus,
+     5	  WebsiteVerificationType,
+     6	  WebsiteMarketplaceStatus,
+     7	  WebsiteMarketplaceVisibilityStatus,
+     8	  PlacementType,
+     9	  LinkAttribute,
+    10	  CreditWalletType,
+    11	} from '@prisma/client';
+    12	import * as bcrypt from 'bcrypt';
+    13	
+    14	export const MARKETPLACE_E2E_IDS = {
+    15	  requesterWebsiteId: '11111111-1111-4111-8111-111111111111',
+    16	  activeProviderWebsiteId: '22222222-2222-4222-8222-222222222222',
+    17	  restrictedProviderWebsiteId: '33333333-3333-4333-8333-333333333333',
+    18	  taxonomyCategoryId: '44444444-4444-4444-8444-444444444444',
+    19	  unverifiedWebsiteId: '55555555-5555-4555-8555-555555555555',
+    20	  metaTagWebsiteId: '66666666-6666-4666-8666-666666666666',
+    21	  screenshotWebsiteId: '88888888-8888-4888-8888-888888888888',
+    22	} as const;
+    23	
+    24	const LEGACY_MARKETPLACE_E2E_WEBSITE_IDS = [
+    25	  'e2e-requester-website-id',
+    26	  'e2e-provider-active-website-id',
+    27	  'e2e-provider-restricted-website-id',
+    28	] as const;
+    29	import { assertSafeE2EDatabase } from './support/e2e-database-guard';
+    30	
+    31	export async function seedMarketplaceTestData(prisma: PrismaClient) {
+    32	  const database = assertSafeE2EDatabase();
+    33	
+    34	  console.log(
+    35	    `E2E_DATABASE_GUARD=PASS ${database.host}:${database.port}/${database.database}?schema=${database.schema}`,
+    36	  );
+    37	
+    38	  // Keep stale non-UUID fixtures out of all marketplace eligibility queries.
+    39	  await prisma.website.updateMany({
+    40	    where: {
+    41	      id: {
+    42	        in: [...LEGACY_MARKETPLACE_E2E_WEBSITE_IDS],
+    43	      },
+    44	    },
+    45	    data: {
+    46	      isDeleted: true,
+    47	    },
+    48	  });
+    49	  console.log('--- Seeding Marketplace Test Data ---');
+    50	
+    51	  const passwordHash = await bcrypt.hash('Password123!', 10);
+    52	
+    53	  const visibilityActiveUntil = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
+    54	
+    55	  const ensureWebsiteVisibility = async (
+    56	    websiteId: string,
+    57	    subscriptionTaskCredits = 0,
+    58	  ) => {
+    59	    await prisma.website.update({
+    60	      where: { id: websiteId },
+    61	      data: {
+    62	        isDeleted: false,
+    63	        isFlag: false,
+    64	        isWalletLock: false,
+    65	        verificationStatus: WebsiteVerificationStatus.VERIFIED,
+    66	        verifiedMethod: WebsiteVerificationType.DNS_TXT_RECORD,
+    67	        marketplaceVisibilityStatus: WebsiteMarketplaceVisibilityStatus.VISIBLE,
+    68	        visibilityGraceStartedAt: null,
+    69	        visibilityGraceEndsAt: null,
+    70	      },
+    71	    });
+    72	
+    73	    await prisma.websiteCreditWallet.upsert({
+    74	      where: { websiteId },
+    75	      create: {
+    76	        websiteId,
+    77	        subscriptionTaskCredits,
+    78	        earnedTaskCredits: 0,
+    79	        allocatedPurchasedCredits: 0,
+    80	        allocatedReferralCredits: 0,
+    81	        visibilityCredits: 200,
+    82	        visibilityActiveUntil,
+    83	      },
+    84	      update: {
+    85	        subscriptionTaskCredits,
+    86	        earnedTaskCredits: 0,
+    87	        allocatedPurchasedCredits: 0,
+    88	        allocatedReferralCredits: 0,
+    89	        visibilityCredits: 200,
+    90	        visibilityActiveUntil,
+    91	      },
+    92	    });
+    93	  };
+    94	
+    95	  // Deterministic enabled taxonomy fixture for TC-WF-008.
+    96	  await prisma.marketplaceCategory.upsert({
+    97	    where: {
+    98	      id: MARKETPLACE_E2E_IDS.taxonomyCategoryId,
+    99	    },
+   100	    create: {
+   101	      id: MARKETPLACE_E2E_IDS.taxonomyCategoryId,
+   102	      slug: 'e2e-technology',
+   103	      name: 'E2E Technology',
+   104	      enabled: true,
+   105	    },
+   106	    update: {
+   107	      slug: 'e2e-technology',
+   108	      name: 'E2E Technology',
+   109	      enabled: true,
+   110	      parentId: null,
+   111	    },
+   112	  });
+   113	
+   114	  // Deterministic administrator fixture for TC-WF-003.
+   115	  await prisma.user.upsert({
+   116	    where: { email: 'admin.e2e@backlyst.test' },
+   117	    create: {
+   118	      name: 'E2E Test Administrator',
+   119	      email: 'admin.e2e@backlyst.test',
+   120	      password: passwordHash,
+   121	      role: UserRole.ADMIN,
+   122	      isVerified: true,
+   123	      status: 'ACTIVE',
+   124	    },
+   125	    update: {
+   126	      password: passwordHash,
+   127	      role: UserRole.ADMIN,
+   128	      isVerified: true,
+   129	      isDeleted: false,
+   130	      status: 'ACTIVE',
+   131	    },
+   132	  });
+   133	
+   134	  // Deterministic generic actor fixture for TC-WF-008.
+   135	  await prisma.user.upsert({
+   136	    where: { email: 'website.actor.e2e@backlyst.test' },
+   137	    create: {
+   138	      name: 'E2E Website Registration Actor',
+   139	      email: 'website.actor.e2e@backlyst.test',
+   140	      password: passwordHash,
+   141	      role: UserRole.USER,
+   142	      isVerified: true,
+   143	      isDeleted: false,
+   144	      status: 'ACTIVE',
+   145	    },
+   146	    update: {
+   147	      name: 'E2E Website Registration Actor',
+   148	      password: passwordHash,
+   149	      role: UserRole.USER,
+   150	      isVerified: true,
+   151	      isDeleted: false,
+   152	      status: 'ACTIVE',
+   153	    },
+   154	  });
+   155	
+   156	  // Deterministic DNS configuration and unverified website for TC-WF-011.
+   157	  await prisma.websiteVerificationConfig.upsert({
+   158	    where: {
+   159	      id: 'WEBSITE_VERIFICATION_CONFIG',
+   160	    },
+   161	    create: {
+   162	      id: 'WEBSITE_VERIFICATION_CONFIG',
+   163	      metaName: 'backlyst-verification',
+   164	      verificationToken: 'e2e-dns-verification-token',
+   165	    },
+   166	    update: {
+   167	      metaName: 'backlyst-verification',
+   168	      verificationToken: 'e2e-dns-verification-token',
+   169	    },
+   170	  });
+   171	
+   172	  const dnsVerificationOwner = await prisma.user.upsert({
+   173	    where: {
+   174	      email: 'website.dns.owner.e2e@backlyst.test',
+   175	    },
+   176	    create: {
+   177	      name: 'E2E DNS Verification Owner',
+   178	      email: 'website.dns.owner.e2e@backlyst.test',
+   179	      password: passwordHash,
+   180	      role: UserRole.USER,
+   181	      isVerified: true,
+   182	      isDeleted: false,
+   183	      status: 'ACTIVE',
+   184	    },
+   185	    update: {
+   186	      name: 'E2E DNS Verification Owner',
+   187	      password: passwordHash,
+   188	      role: UserRole.USER,
+   189	      isVerified: true,
+   190	      isDeleted: false,
+   191	      status: 'ACTIVE',
+   192	    },
+   193	  });
+   194	
+   195	  await prisma.websiteVerification.deleteMany({
+   196	    where: {
+   197	      websiteId: MARKETPLACE_E2E_IDS.unverifiedWebsiteId,
+   198	    },
+   199	  });
+   200	
+   201	  await prisma.websiteMatchingProfile.deleteMany({
+   202	    where: {
+   203	      websiteId: MARKETPLACE_E2E_IDS.unverifiedWebsiteId,
+   204	    },
+   205	  });
+   206	
+   207	  const dnsVerificationWebsite = await prisma.website.upsert({
+   208	    where: {
+   209	      id: MARKETPLACE_E2E_IDS.unverifiedWebsiteId,
+   210	    },
+   211	    create: {
+   212	      id: MARKETPLACE_E2E_IDS.unverifiedWebsiteId,
+   213	      authorId: dnsVerificationOwner.id,
+   214	      name: 'E2E DNS Verification Website',
+   215	      websiteUrl: 'https://dns-owner-e2e.test',
+   216	      rootDomain: 'dns-owner-e2e.test',
+   217	      industry: 'TECH',
+   218	      country: 'US',
+   219	      verificationStatus: WebsiteVerificationStatus.PENDING,
+   220	      verifiedAt: null,
+   221	      verifiedMethod: null,
+   222	      latestVerificationId: null,
+   223	      isDeleted: false,
+   224	    },
+   225	    update: {
+   226	      authorId: dnsVerificationOwner.id,
+   227	      name: 'E2E DNS Verification Website',
+   228	      websiteUrl: 'https://dns-owner-e2e.test',
+   229	      rootDomain: 'dns-owner-e2e.test',
+   230	      industry: 'TECH',
+   231	      country: 'US',
+   232	      verificationStatus: WebsiteVerificationStatus.PENDING,
+   233	      verifiedAt: null,
+   234	      verifiedMethod: null,
+   235	      latestVerificationId: null,
+   236	      isDeleted: false,
+   237	    },
+   238	  });
+   239	
+   240	  // Deterministic meta-tag verification owner and website for TC-WF-012.
+   241	  const metaTagVerificationOwner = await prisma.user.upsert({
+   242	    where: {
+   243	      email: 'website.meta.owner.e2e@backlyst.test',
+   244	    },
+   245	    create: {
+   246	      name: 'E2E Meta Tag Verification Owner',
+   247	      email: 'website.meta.owner.e2e@backlyst.test',
+   248	      password: passwordHash,
+   249	      role: UserRole.USER,
+   250	      isVerified: true,
+   251	      isDeleted: false,
+   252	      status: 'ACTIVE',
+   253	    },
+   254	    update: {
+   255	      name: 'E2E Meta Tag Verification Owner',
+   256	      password: passwordHash,
+   257	      role: UserRole.USER,
+   258	      isVerified: true,
+   259	      isDeleted: false,
+   260	      status: 'ACTIVE',
+   261	    },
+   262	  });
+   263	
+   264	  await prisma.websiteVerification.deleteMany({
+   265	    where: {
+   266	      websiteId: MARKETPLACE_E2E_IDS.metaTagWebsiteId,
+   267	    },
+   268	  });
+   269	
+   270	  await prisma.websiteMatchingProfile.deleteMany({
+   271	    where: {
+   272	      websiteId: MARKETPLACE_E2E_IDS.metaTagWebsiteId,
+   273	    },
+   274	  });
+   275	
+   276	  const metaTagVerificationWebsite = await prisma.website.upsert({
+   277	    where: {
+   278	      id: MARKETPLACE_E2E_IDS.metaTagWebsiteId,
+   279	    },
+   280	    create: {
+   281	      id: MARKETPLACE_E2E_IDS.metaTagWebsiteId,
+   282	      authorId: metaTagVerificationOwner.id,
+   283	      name: 'E2E Meta Tag Verification Website',
+   284	      websiteUrl: 'https://meta-owner-e2e.test',
+   285	      rootDomain: 'meta-owner-e2e.test',
+   286	      industry: 'TECH',
+   287	      country: 'US',
+   288	      verificationStatus: WebsiteVerificationStatus.PENDING,
+   289	      verifiedAt: null,
+   290	      verifiedMethod: null,
+   291	      latestVerificationId: null,
+   292	      isDeleted: false,
+   293	    },
+   294	    update: {
+   295	      authorId: metaTagVerificationOwner.id,
+   296	      name: 'E2E Meta Tag Verification Website',
+   297	      websiteUrl: 'https://meta-owner-e2e.test',
+   298	      rootDomain: 'meta-owner-e2e.test',
+   299	      industry: 'TECH',
+   300	      country: 'US',
+   301	      verificationStatus: WebsiteVerificationStatus.PENDING,
+   302	      verifiedAt: null,
+   303	      verifiedMethod: null,
+   304	      latestVerificationId: null,
+   305	      isDeleted: false,
+   306	    },
+   307	  });
+   308	
+   309	  // Deterministic screenshot verification owner and website for TC-WF-013.
+   310	  const screenshotVerificationOwner = await prisma.user.upsert({
+   311	    where: {
+   312	      email: 'website.screenshot.owner.e2e@backlyst.test',
+   313	    },
+   314	    create: {
+   315	      name: 'E2E Screenshot Verification Owner',
+   316	      email: 'website.screenshot.owner.e2e@backlyst.test',
+   317	      password: passwordHash,
+   318	      role: UserRole.USER,
+   319	      isVerified: true,
+   320	      isDeleted: false,
+   321	      status: 'ACTIVE',
+   322	    },
+   323	    update: {
+   324	      name: 'E2E Screenshot Verification Owner',
+   325	      password: passwordHash,
+   326	      role: UserRole.USER,
+   327	      isVerified: true,
+   328	      isDeleted: false,
+   329	      status: 'ACTIVE',
+   330	    },
+   331	  });
+   332	
+   333	  await prisma.websiteVerification.deleteMany({
+   334	    where: {
+   335	      websiteId: MARKETPLACE_E2E_IDS.screenshotWebsiteId,
+   336	    },
+   337	  });
+   338	
+   339	  await prisma.websiteMatchingProfile.deleteMany({
+   340	    where: {
+   341	      websiteId: MARKETPLACE_E2E_IDS.screenshotWebsiteId,
+   342	    },
+   343	  });
+   344	
+   345	  const screenshotVerificationWebsite = await prisma.website.upsert({
+   346	    where: {
+   347	      id: MARKETPLACE_E2E_IDS.screenshotWebsiteId,
+   348	    },
+   349	    create: {
+   350	      id: MARKETPLACE_E2E_IDS.screenshotWebsiteId,
+   351	      authorId: screenshotVerificationOwner.id,
+   352	      name: 'E2E Screenshot Verification Website',
+   353	      websiteUrl: 'https://screenshot-owner-e2e.test',
+   354	      rootDomain: 'screenshot-owner-e2e.test',
+   355	      industry: 'TECH',
+   356	      country: 'US',
+   357	      verificationStatus: WebsiteVerificationStatus.PENDING,
+   358	      verifiedAt: null,
+   359	      verifiedMethod: null,
+   360	      latestVerificationId: null,
+   361	      isDeleted: false,
+   362	    },
+   363	    update: {
+   364	      authorId: screenshotVerificationOwner.id,
+   365	      name: 'E2E Screenshot Verification Website',
+   366	      websiteUrl: 'https://screenshot-owner-e2e.test',
+   367	      rootDomain: 'screenshot-owner-e2e.test',
+   368	      industry: 'TECH',
+   369	      country: 'US',
+   370	      verificationStatus: WebsiteVerificationStatus.PENDING,
+   371	      verifiedAt: null,
+   372	      verifiedMethod: null,
+   373	      latestVerificationId: null,
+   374	      isDeleted: false,
+   375	    },
+   376	  });
+   377	
+   378	  // 1. Seed Requester User & Credit Wallet
+   379	  const requester = await prisma.user.upsert({
+   380	    where: { email: 'requester.e2e@backlyst.test' },
+   381	    create: {
+   382	      name: 'E2E Test Requester',
+   383	      email: 'requester.e2e@backlyst.test',
+   384	      password: passwordHash,
+   385	      role: UserRole.USER,
+   386	      isVerified: true,
+   387	      status: 'ACTIVE',
+   388	    },
+   389	    update: { password: passwordHash, status: 'ACTIVE' },
+   390	  });
+   391	
+   392	  await prisma.userCreditWallet.upsert({
+   393	    where: { userId: requester.id },
+   394	    create: {
+   395	      userId: requester.id,
+   396	      earnedTaskCredits: 10,
+   397	      purchasedTaskCredits: 50,
+   398	      subscriptionTaskCredits: 100,
+   399	      referralTaskCredits: 0,
+   400	      visibilityCredits: 200,
+   401	    },
+   402	    update: {
+   403	      purchasedTaskCredits: 50,
+   404	      subscriptionTaskCredits: 100,
+   405	    },
+   406	  });
+   407	
+   408	  // 2. Seed Requester Website
+   409	  const requesterWebsite = await prisma.website.upsert({
+   410	    where: { id: MARKETPLACE_E2E_IDS.requesterWebsiteId },
+   411	    create: {
+   412	      id: MARKETPLACE_E2E_IDS.requesterWebsiteId,
+   413	      authorId: requester.id,
+   414	      name: 'E2E Requester Website',
+   415	      websiteUrl: 'https://requester-brand-e2e.test',
+   416	      rootDomain: 'requester-brand-e2e.test',
+   417	      industry: 'MARKETING',
+   418	      country: 'US',
+   419	      verificationStatus: WebsiteVerificationStatus.VERIFIED,
+   420	      verifiedMethod: WebsiteVerificationType.DNS_TXT_RECORD,
+   421	    },
+   422	    update: {},
+   423	  });
+   424	
+   425	  await ensureWebsiteVisibility(requesterWebsite.id, 100);
+   426	
+   427	  await prisma.websiteMatchingProfile.upsert({
+   428	    where: { websiteId: requesterWebsite.id },
+   429	    create: {
+   430	      websiteId: requesterWebsite.id,
+
+=== CURRENT SEED RESULT OBJECT ===
+   434	      reputationScore: 85,
+   435	      marketplaceStatus: WebsiteMarketplaceStatus.ACTIVE,
+   436	    },
+   437	    update: {},
+   438	  });
+   439	
+   440	  // 3. Seed Active Provider User & Website Profile
+   441	  const providerActive = await prisma.user.upsert({
+   442	    where: { email: 'provider.active.e2e@backlyst.test' },
+   443	    create: {
+   444	      name: 'Active E2E Provider',
+   445	      email: 'provider.active.e2e@backlyst.test',
+   446	      password: passwordHash,
+   447	      role: UserRole.USER,
+   448	      isVerified: true,
+   449	      status: 'ACTIVE',
+   450	    },
+   451	    update: { password: passwordHash, status: 'ACTIVE' },
+   452	  });
+   453	
+   454	  const providerActiveWebsite = await prisma.website.upsert({
+   455	    where: { id: MARKETPLACE_E2E_IDS.activeProviderWebsiteId },
+   456	    create: {
+   457	      id: MARKETPLACE_E2E_IDS.activeProviderWebsiteId,
+   458	      authorId: providerActive.id,
+   459	      name: 'E2E Active Provider Website',
+   460	      websiteUrl: 'https://active-publisher-e2e.test',
+   461	      rootDomain: 'active-publisher-e2e.test',
+   462	      industry: 'TECH',
+   463	      country: 'US',
+   464	      verificationStatus: WebsiteVerificationStatus.VERIFIED,
+   465	      verifiedMethod: WebsiteVerificationType.DNS_TXT_RECORD,
+   466	    },
+   467	    update: {},
+   468	  });
+   469	
+   470	  await ensureWebsiteVisibility(providerActiveWebsite.id);
+   471	
+   472	  await prisma.websiteMatchingProfile.upsert({
+   473	    where: { websiteId: providerActiveWebsite.id },
+   474	    create: {
+   475	      websiteId: providerActiveWebsite.id,
+   476	      userId: providerActive.id,
+   477	      visibilityScore: 90,
+   478	      opportunityScore: 85,
+   479	      reputationScore: 90,
+   480	      qualityScore: 92,
+   481	      marketplaceStatus: WebsiteMarketplaceStatus.ACTIVE,
+   482	    },
+   483	    update: {
+   484	      marketplaceStatus: WebsiteMarketplaceStatus.ACTIVE,
+   485	      visibilityScore: 90,
+   486	    },
+   487	  });
+   488	
+   489	  // 4. Seed Restricted Provider User & Website Profile (Edge Case / Algorithmic Suppression)
+   490	  const providerRestricted = await prisma.user.upsert({
+   491	    where: { email: 'provider.restricted.e2e@backlyst.test' },
+   492	    create: {
+   493	      name: 'Restricted E2E Provider',
+   494	      email: 'provider.restricted.e2e@backlyst.test',
+   495	      password: passwordHash,
+   496	      role: UserRole.USER,
+   497	      isVerified: true,
+   498	      status: 'ACTIVE',
+   499	    },
+   500	    update: { password: passwordHash, status: 'ACTIVE' },
+   501	  });
+   502	
+   503	  const providerRestrictedWebsite = await prisma.website.upsert({
+   504	    where: { id: MARKETPLACE_E2E_IDS.restrictedProviderWebsiteId },
+   505	    create: {
+   506	      id: MARKETPLACE_E2E_IDS.restrictedProviderWebsiteId,
+   507	      authorId: providerRestricted.id,
+   508	      name: 'E2E Restricted Provider Website',
+   509	      websiteUrl: 'https://restricted-publisher-e2e.test',
+   510	      rootDomain: 'restricted-publisher-e2e.test',
+   511	      industry: 'TECH',
+   512	      country: 'US',
+   513	      verificationStatus: WebsiteVerificationStatus.VERIFIED,
+   514	      verifiedMethod: WebsiteVerificationType.DNS_TXT_RECORD,
+   515	    },
+   516	    update: {},
+   517	  });
+   518	
+   519	  await ensureWebsiteVisibility(providerRestrictedWebsite.id);
+   520	
+   521	  await prisma.websiteMatchingProfile.upsert({
+   522	    where: { websiteId: providerRestrictedWebsite.id },
+   523	    create: {
+   524	      websiteId: providerRestrictedWebsite.id,
+   525	      userId: providerRestricted.id,
+   526	      visibilityScore: 30,
+   527	      opportunityScore: 20,
+   528	      reputationScore: 40,
+   529	      qualityScore: 35,
+   530	      marketplaceStatus: WebsiteMarketplaceStatus.RESTRICTED,
+   531	      isSuppressed: true,
+   532	    },
+   533	    update: {
+   534	      marketplaceStatus: WebsiteMarketplaceStatus.RESTRICTED,
+   535	      isSuppressed: true,
+   536	    },
+   537	  });
+   538	
+   539	  return {
+   540	    requester,
+   541	    requesterWebsite,
+   542	    providerActive,
+   543	    providerActiveWebsite,
+   544	    providerRestricted,
+   545	    providerRestrictedWebsite,
+   546	    dnsVerificationOwner,
+   547	    dnsVerificationWebsite,
+   548	    metaTagVerificationOwner,
+   549	    metaTagVerificationWebsite,
+   550	    screenshotVerificationOwner,
+   551	    screenshotVerificationWebsite,
+   552	  };
+   553	}
+
+=== TC-WF-013 TEST TAIL AND SUITE BOUNDARY ===
+  test('18. TC-WF-013 Request Screenshot Verification', async ({ request }) => {
+    const websiteId = MARKETPLACE_E2E_IDS.screenshotWebsiteId;
+    const ownerEmail = 'website.screenshot.owner.e2e@backlyst.test';
+    const wrongOwnerEmail = 'provider.active.e2e@backlyst.test';
+    const screenshotImageKey = 'website-verification/e2e-screenshot-proof.png';
+    const unknownWebsiteId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+
+    const owner = await prisma.user.findUniqueOrThrow({
+      where: {
+        email: ownerEmail,
+      },
+      select: {
+        id: true,
+        email: true,
+        status: true,
+        isVerified: true,
+        isDeleted: true,
+      },
+    });
+
+    const ownerToken = await loginOrFail(
+      request,
+      'TC-WF-013 screenshot verification owner',
+      ownerEmail,
+    );
+
+    const wrongOwnerToken = await loginOrFail(
+      request,
+      'TC-WF-013 wrong owner',
+      wrongOwnerEmail,
+    );
+
+    const restoreScreenshotFixture = async () => {
+      await prisma.websiteMatchingProfile.deleteMany({
+        where: {
+          websiteId,
+        },
+      });
+
+      await prisma.websiteVerification.deleteMany({
+        where: {
+          websiteId,
+        },
+      });
+
+      await prisma.website.update({
+        where: {
+          id: websiteId,
+        },
+        data: {
+          verificationStatus: 'PENDING',
+          verifiedAt: null,
+          verifiedMethod: null,
+          latestVerificationId: null,
+          isDeleted: false,
+        },
+      });
+    };
+
+    await restoreScreenshotFixture();
+
+    const websitesBefore = await prisma.website.count();
+    const verificationsBefore = await prisma.websiteVerification.count();
+    const matchingProfilesBefore = await prisma.websiteMatchingProfile.count();
+
+    try {
+      expect(owner).toMatchObject({
+        email: ownerEmail,
+        status: 'ACTIVE',
+        isVerified: true,
+        isDeleted: false,
+      });
+
+      const initialWebsite = await prisma.website.findUniqueOrThrow({
+        where: {
+          id: websiteId,
+        },
+        include: {
+          matchingProfile: true,
+          marketplaceCategories: true,
+          marketplaceTags: true,
+          creditWallet: true,
+        },
+      });
+
+      expect(initialWebsite).toMatchObject({
+        id: websiteId,
+        authorId: owner.id,
+        name: 'E2E Screenshot Verification Website',
+        websiteUrl: 'https://screenshot-owner-e2e.test',
+        rootDomain: 'screenshot-owner-e2e.test',
+        verificationStatus: 'PENDING',
+        verifiedAt: null,
+        verifiedMethod: null,
+        latestVerificationId: null,
+        isDeleted: false,
+        matchingProfile: null,
+        marketplaceCategories: [],
+        marketplaceTags: [],
+        creditWallet: null,
+      });
+
+      const unauthenticatedResponse = await request.post(
+        '/website-verification/screenshot/request',
+        {
+          data: {
+            websiteId,
+            screenshotImageKey,
+          },
+        },
+      );
+
+      expect(unauthenticatedResponse.status()).toBe(401);
+
+      expect(
+        await prisma.websiteVerification.count({
+          where: {
+            websiteId,
+          },
+        }),
+      ).toBe(0);
+
+      const missingKeyResponse = await request.post(
+        '/website-verification/screenshot/request',
+        {
+          headers: {
+            Authorization: `Bearer ${ownerToken}`,
+          },
+          data: {
+            websiteId,
+          },
+        },
+      );
+
+      const missingKeyBody = await missingKeyResponse.text();
+
+      expect(
+        missingKeyResponse.status(),
+        `Missing screenshot key produced HTTP ${missingKeyResponse.status()}: ${missingKeyBody.slice(0, 500)}`,
+      ).toBe(400);
+
+      expect(missingKeyBody).toContain('screenshotImageKey');
+
+      const invalidKeyResponse = await request.post(
+        '/website-verification/screenshot/request',
+        {
+          headers: {
+            Authorization: `Bearer ${ownerToken}`,
+          },
+          data: {
+            websiteId,
+            screenshotImageKey: 'other/e2e-screenshot-proof.png',
+          },
+        },
+      );
+
+      const invalidKeyBody = await invalidKeyResponse.text();
+
+      expect(
+        invalidKeyResponse.status(),
+        `Invalid screenshot key produced HTTP ${invalidKeyResponse.status()}: ${invalidKeyBody.slice(0, 500)}`,
+      ).toBe(400);
+
+      expect(invalidKeyBody).toContain('Invalid screenshot image key');
+
+      expect(
+        await prisma.websiteVerification.count({
+          where: {
+            websiteId,
+          },
+        }),
+      ).toBe(0);
+
+      console.log('TC_WF_013_INPUT_VALIDATION=PASS');
+
+      const wrongOwnerResponse = await request.post(
+        '/website-verification/screenshot/request',
+        {
+          headers: {
+            Authorization: `Bearer ${wrongOwnerToken}`,
+          },
+          data: {
+            websiteId,
+            screenshotImageKey,
+          },
+        },
+      );
+
+      const wrongOwnerBody = await wrongOwnerResponse.text();
+
+      expect(
+        wrongOwnerResponse.status(),
+        `Wrong-owner screenshot request produced HTTP ${wrongOwnerResponse.status()}: ${wrongOwnerBody.slice(0, 500)}`,
+      ).toBe(403);
+
+      expect(wrongOwnerBody).toContain(
+        'You do not have permission to verify this website',
+      );
+
+      const unknownWebsiteResponse = await request.post(
+        '/website-verification/screenshot/request',
+        {
+          headers: {
+            Authorization: `Bearer ${ownerToken}`,
+          },
+          data: {
+            websiteId: unknownWebsiteId,
+            screenshotImageKey,
+          },
+        },
+      );
+
+      const unknownWebsiteBody = await unknownWebsiteResponse.text();
+
+      expect(
+        unknownWebsiteResponse.status(),
+        `Unknown screenshot website produced HTTP ${unknownWebsiteResponse.status()}: ${unknownWebsiteBody.slice(0, 500)}`,
+      ).toBe(404);
+
+      expect(unknownWebsiteBody).toContain('Website not found');
+
+      expect(
+        await prisma.websiteVerification.count({
+          where: {
+            websiteId,
+          },
+        }),
+      ).toBe(0);
+
+      console.log('TC_WF_013_OWNERSHIP_MATRIX=PASS');
+
+      const verificationResponse = await request.post(
+        '/website-verification/screenshot/request',
+        {
+          headers: {
+            Authorization: `Bearer ${ownerToken}`,
+          },
+          data: {
+            websiteId,
+            screenshotImageKey,
+          },
+        },
+      );
+
+      const verificationRawBody = await verificationResponse.text();
+
+      expect(
+        verificationResponse.status(),
+        `Owner screenshot verification produced HTTP ${verificationResponse.status()}: ${verificationRawBody.slice(0, 1000)}`,
+      ).toBe(201);
+
+      let verificationBody: any;
+
+      try {
+        verificationBody = JSON.parse(verificationRawBody);
+      } catch {
+        throw new Error(
+          `Screenshot verification produced non-JSON content: ${verificationRawBody.slice(0, 1000)}`,
+        );
+      }
+
+      expect(verificationBody).toMatchObject({
+        success: true,
+        message: 'Screenshot verification submitted for review',
+        data: {
+          websiteId,
+          websiteVerificationId: expect.any(String),
+        },
+      });
+
+      const verificationId = verificationBody.data.websiteVerificationId;
+
+      expect(verificationId.length).toBeGreaterThan(0);
+
+      const persistedVerification =
+        await prisma.websiteVerification.findUniqueOrThrow({
+          where: {
+            id: verificationId,
+          },
+        });
+
+      expect(persistedVerification).toMatchObject({
+        id: verificationId,
+        websiteId,
+        requestedByUserId: owner.id,
+        type: 'SCREENSHOT_URL',
+        status: 'REQUESTED_FOR_MANUAL_REVIEW',
+        verifiedBy: 'AUTOMATIC',
+        screenshotImageKey,
+        verifiedAt: null,
+        verifiedDomain: null,
+        errorMessage: null,
+        responseData: null,
+        manuallyReviewedByAdminUserId: null,
+        manualReviewNotes: null,
+        rejectReason: null,
+      });
+
+      expect(persistedVerification.createdAt).toBeInstanceOf(Date);
+      expect(persistedVerification.updatedAt).toBeInstanceOf(Date);
+
+      const pendingWebsite = await prisma.website.findUniqueOrThrow({
+        where: {
+          id: websiteId,
+        },
+        include: {
+          matchingProfile: true,
+          marketplaceCategories: true,
+          marketplaceTags: true,
+          creditWallet: true,
+        },
+      });
+
+      expect(pendingWebsite).toMatchObject({
+        id: websiteId,
+        authorId: owner.id,
+        websiteUrl: initialWebsite.websiteUrl,
+        rootDomain: initialWebsite.rootDomain,
+        verificationStatus: 'PENDING',
+        verifiedAt: null,
+        verifiedMethod: null,
+        latestVerificationId: verificationId,
+        isDeleted: false,
+        matchingProfile: null,
+        marketplaceCategories: [],
+        marketplaceTags: [],
+        creditWallet: null,
+      });
+
+      console.log('TC_WF_013_SCREENSHOT_REQUEST=PASS');
+
+      const myRequestsResponse = await request.get(
+        '/website-verification/my-requests?type=SCREENSHOT_URL&status=REQUESTED_FOR_MANUAL_REVIEW&page=1&limit=10',
+        {
+          headers: {
+            Authorization: `Bearer ${ownerToken}`,
+          },
+        },
+      );
+
+      const myRequestsRawBody = await myRequestsResponse.text();
+
+      expect(
+        myRequestsResponse.status(),
+        `Screenshot request listing produced HTTP ${myRequestsResponse.status()}: ${myRequestsRawBody.slice(0, 1000)}`,
+      ).toBe(200);
+
+      let myRequestsBody: any;
+
+      try {
+        myRequestsBody = JSON.parse(myRequestsRawBody);
+      } catch {
+        throw new Error(
+          `Screenshot request listing produced non-JSON content: ${myRequestsRawBody.slice(0, 1000)}`,
+        );
+      }
+
+      const myRequestItems = myRequestsBody?.data?.data;
+
+      expect(Array.isArray(myRequestItems)).toBe(true);
+
+      const listedVerification = myRequestItems.find(
+        (item: any) => item.id === verificationId,
+      );
+
+      expect(listedVerification).toMatchObject({
+        id: verificationId,
+        type: 'SCREENSHOT_URL',
+        status: 'REQUESTED_FOR_MANUAL_REVIEW',
+        website: {
+          id: websiteId,
+          websiteUrl: initialWebsite.websiteUrl,
+          verificationStatus: 'PENDING',
+        },
+      });
+
+      expect(typeof listedVerification.screenshotUrl).toBe('string');
+      expect(listedVerification.screenshotUrl.length).toBeGreaterThan(0);
+
+      const detailResponse = await request.get(
+        `/website-verification/details/${verificationId}`,
+        {
+          headers: {
+            Authorization: `Bearer ${ownerToken}`,
+          },
+        },
+      );
+
+      const detailRawBody = await detailResponse.text();
+
+      expect(
+        detailResponse.status(),
+        `Screenshot detail request produced HTTP ${detailResponse.status()}: ${detailRawBody.slice(0, 1000)}`,
+      ).toBe(200);
+
+      let detailBody: any;
+
+      try {
+        detailBody = JSON.parse(detailRawBody);
+      } catch {
+        throw new Error(
+          `Screenshot detail request produced non-JSON content: ${detailRawBody.slice(0, 1000)}`,
+        );
+      }
+
+      const detail = detailBody?.data ?? detailBody;
+
+      expect(detail).toMatchObject({
+        id: verificationId,
+        websiteId,
+        type: 'SCREENSHOT_URL',
+        status: 'REQUESTED_FOR_MANUAL_REVIEW',
+        website: {
+          id: websiteId,
+          websiteUrl: initialWebsite.websiteUrl,
+          verificationStatus: 'PENDING',
+          verifiedAt: null,
+          verifiedMethod: null,
+        },
+      });
+
+      expect(typeof detail.screenshotUrl).toBe('string');
+      expect(detail.screenshotUrl.length).toBeGreaterThan(0);
+
+      const wrongOwnerDetailResponse = await request.get(
+        `/website-verification/details/${verificationId}`,
+        {
+          headers: {
+            Authorization: `Bearer ${wrongOwnerToken}`,
+          },
+        },
+      );
+
+      expect(wrongOwnerDetailResponse.status()).toBe(404);
+
+      console.log('TC_WF_013_READ_BACK=PASS');
+
+      const duplicateResponse = await request.post(
+        '/website-verification/screenshot/request',
+        {
+          headers: {
+            Authorization: `Bearer ${ownerToken}`,
+          },
+          data: {
+            websiteId,
+            screenshotImageKey,
+          },
+        },
+      );
+
+      const duplicateBody = await duplicateResponse.text();
+
+      expect(
+        duplicateResponse.status(),
+        `Duplicate screenshot request produced HTTP ${duplicateResponse.status()}: ${duplicateBody.slice(0, 500)}`,
+      ).toBe(400);
+
+      expect(duplicateBody).toContain(
+        'A verification request is already pending',
+      );
+
+      expect(
+        await prisma.websiteVerification.count({
+          where: {
+            websiteId,
+          },
+        }),
+      ).toBe(1);
+
+      expect(await prisma.website.count()).toBe(websitesBefore);
+      expect(await prisma.websiteVerification.count()).toBe(
+        verificationsBefore + 1,
+      );
+      expect(await prisma.websiteMatchingProfile.count()).toBe(
+        matchingProfilesBefore,
+      );
+
+      console.log('TC_WF_013_DUPLICATE_GUARD=PASS');
+      console.log('TC_WF_013_NO_UNEXPECTED_SIDE_EFFECTS=PASS');
+    } finally {
+      await restoreScreenshotFixture();
+    }
+  });
+});
+
+=== MANUAL REVIEW RELATED TEST REFERENCES ===
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-33-  async manualApproveWebsiteVerificationRequest(
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-34-    userId: string,
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-35-    payload: ApproveWebsiteScreenshotVerificationDto,
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-36-  ) {
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-37-    const result = await this.prisma.$transaction(
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-38-      async (tx) => {
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-39-        const existingVerification = await tx.websiteVerification.findFirst({
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-40-          where: {
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-41-            websiteId: payload.websiteId,
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-42-            status: {
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts:43:              in: ['REQUESTED_FOR_MANUAL_REVIEW', 'PENDING'],
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-44-            },
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-45-            manuallyReviewedByAdminUserId: null,
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-46-          },
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-47-          orderBy: {
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-48-            createdAt: 'desc',
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-49-          },
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-50-          select: {
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-51-            id: true,
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-52-          },
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-53-        });
+--
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-147-
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-148-  async rejectWebsiteVerificationRequest(
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-149-    userId: string,
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-150-    payload: RejectWebsiteScreenshotVerificationDto,
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-151-  ) {
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-152-    const result = await this.prisma.$transaction(async (tx) => {
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-153-      const verification = await tx.websiteVerification.findFirst({
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-154-        where: {
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-155-          websiteId: payload.websiteId,
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-156-          status: {
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts:157:            in: ['REQUESTED_FOR_MANUAL_REVIEW', 'PENDING'],
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-158-          },
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-159-          manuallyReviewedByAdminUserId: null,
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-160-        },
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-161-        orderBy: {
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-162-          createdAt: 'desc',
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-163-        },
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-164-        select: {
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-165-          id: true,
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-166-          websiteId: true,
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-167-          website: {
+--
+test/e2e/marketplace-algorithm.api.spec.ts-3647-          where: {
+test/e2e/marketplace-algorithm.api.spec.ts-3648-            id: verificationId,
+test/e2e/marketplace-algorithm.api.spec.ts-3649-          },
+test/e2e/marketplace-algorithm.api.spec.ts-3650-        });
+test/e2e/marketplace-algorithm.api.spec.ts-3651-
+test/e2e/marketplace-algorithm.api.spec.ts-3652-      expect(persistedVerification).toMatchObject({
+test/e2e/marketplace-algorithm.api.spec.ts-3653-        id: verificationId,
+test/e2e/marketplace-algorithm.api.spec.ts-3654-        websiteId,
+test/e2e/marketplace-algorithm.api.spec.ts-3655-        requestedByUserId: owner.id,
+test/e2e/marketplace-algorithm.api.spec.ts-3656-        type: 'SCREENSHOT_URL',
+test/e2e/marketplace-algorithm.api.spec.ts:3657:        status: 'REQUESTED_FOR_MANUAL_REVIEW',
+test/e2e/marketplace-algorithm.api.spec.ts-3658-        verifiedBy: 'AUTOMATIC',
+test/e2e/marketplace-algorithm.api.spec.ts-3659-        screenshotImageKey,
+test/e2e/marketplace-algorithm.api.spec.ts-3660-        verifiedAt: null,
+test/e2e/marketplace-algorithm.api.spec.ts-3661-        verifiedDomain: null,
+test/e2e/marketplace-algorithm.api.spec.ts-3662-        errorMessage: null,
+test/e2e/marketplace-algorithm.api.spec.ts-3663-        responseData: null,
+test/e2e/marketplace-algorithm.api.spec.ts-3664-        manuallyReviewedByAdminUserId: null,
+test/e2e/marketplace-algorithm.api.spec.ts-3665-        manualReviewNotes: null,
+test/e2e/marketplace-algorithm.api.spec.ts-3666-        rejectReason: null,
+test/e2e/marketplace-algorithm.api.spec.ts-3667-      });
+--
+test/e2e/marketplace-algorithm.api.spec.ts-3693-        isDeleted: false,
+test/e2e/marketplace-algorithm.api.spec.ts-3694-        matchingProfile: null,
+test/e2e/marketplace-algorithm.api.spec.ts-3695-        marketplaceCategories: [],
+test/e2e/marketplace-algorithm.api.spec.ts-3696-        marketplaceTags: [],
+test/e2e/marketplace-algorithm.api.spec.ts-3697-        creditWallet: null,
+test/e2e/marketplace-algorithm.api.spec.ts-3698-      });
+test/e2e/marketplace-algorithm.api.spec.ts-3699-
+test/e2e/marketplace-algorithm.api.spec.ts-3700-      console.log('TC_WF_013_SCREENSHOT_REQUEST=PASS');
+test/e2e/marketplace-algorithm.api.spec.ts-3701-
+test/e2e/marketplace-algorithm.api.spec.ts-3702-      const myRequestsResponse = await request.get(
+test/e2e/marketplace-algorithm.api.spec.ts:3703:        '/website-verification/my-requests?type=SCREENSHOT_URL&status=REQUESTED_FOR_MANUAL_REVIEW&page=1&limit=10',
+test/e2e/marketplace-algorithm.api.spec.ts-3704-        {
+test/e2e/marketplace-algorithm.api.spec.ts-3705-          headers: {
+test/e2e/marketplace-algorithm.api.spec.ts-3706-            Authorization: `Bearer ${ownerToken}`,
+test/e2e/marketplace-algorithm.api.spec.ts-3707-          },
+test/e2e/marketplace-algorithm.api.spec.ts-3708-        },
+test/e2e/marketplace-algorithm.api.spec.ts-3709-      );
+test/e2e/marketplace-algorithm.api.spec.ts-3710-
+test/e2e/marketplace-algorithm.api.spec.ts-3711-      const myRequestsRawBody = await myRequestsResponse.text();
+test/e2e/marketplace-algorithm.api.spec.ts-3712-
+test/e2e/marketplace-algorithm.api.spec.ts-3713-      expect(
+--
+test/e2e/marketplace-algorithm.api.spec.ts-3729-
+test/e2e/marketplace-algorithm.api.spec.ts-3730-      expect(Array.isArray(myRequestItems)).toBe(true);
+test/e2e/marketplace-algorithm.api.spec.ts-3731-
+test/e2e/marketplace-algorithm.api.spec.ts-3732-      const listedVerification = myRequestItems.find(
+test/e2e/marketplace-algorithm.api.spec.ts-3733-        (item: any) => item.id === verificationId,
+test/e2e/marketplace-algorithm.api.spec.ts-3734-      );
+test/e2e/marketplace-algorithm.api.spec.ts-3735-
+test/e2e/marketplace-algorithm.api.spec.ts-3736-      expect(listedVerification).toMatchObject({
+test/e2e/marketplace-algorithm.api.spec.ts-3737-        id: verificationId,
+test/e2e/marketplace-algorithm.api.spec.ts-3738-        type: 'SCREENSHOT_URL',
+test/e2e/marketplace-algorithm.api.spec.ts:3739:        status: 'REQUESTED_FOR_MANUAL_REVIEW',
+test/e2e/marketplace-algorithm.api.spec.ts-3740-        website: {
+test/e2e/marketplace-algorithm.api.spec.ts-3741-          id: websiteId,
+test/e2e/marketplace-algorithm.api.spec.ts-3742-          websiteUrl: initialWebsite.websiteUrl,
+test/e2e/marketplace-algorithm.api.spec.ts-3743-          verificationStatus: 'PENDING',
+test/e2e/marketplace-algorithm.api.spec.ts-3744-        },
+test/e2e/marketplace-algorithm.api.spec.ts-3745-      });
+test/e2e/marketplace-algorithm.api.spec.ts-3746-
+test/e2e/marketplace-algorithm.api.spec.ts-3747-      expect(typeof listedVerification.screenshotUrl).toBe('string');
+test/e2e/marketplace-algorithm.api.spec.ts-3748-      expect(listedVerification.screenshotUrl.length).toBeGreaterThan(0);
+test/e2e/marketplace-algorithm.api.spec.ts-3749-
+--
+test/e2e/marketplace-algorithm.api.spec.ts-3772-          `Screenshot detail request produced non-JSON content: ${detailRawBody.slice(0, 1000)}`,
+test/e2e/marketplace-algorithm.api.spec.ts-3773-        );
+test/e2e/marketplace-algorithm.api.spec.ts-3774-      }
+test/e2e/marketplace-algorithm.api.spec.ts-3775-
+test/e2e/marketplace-algorithm.api.spec.ts-3776-      const detail = detailBody?.data ?? detailBody;
+test/e2e/marketplace-algorithm.api.spec.ts-3777-
+test/e2e/marketplace-algorithm.api.spec.ts-3778-      expect(detail).toMatchObject({
+test/e2e/marketplace-algorithm.api.spec.ts-3779-        id: verificationId,
+test/e2e/marketplace-algorithm.api.spec.ts-3780-        websiteId,
+test/e2e/marketplace-algorithm.api.spec.ts-3781-        type: 'SCREENSHOT_URL',
+test/e2e/marketplace-algorithm.api.spec.ts:3782:        status: 'REQUESTED_FOR_MANUAL_REVIEW',
+test/e2e/marketplace-algorithm.api.spec.ts-3783-        website: {
+test/e2e/marketplace-algorithm.api.spec.ts-3784-          id: websiteId,
+test/e2e/marketplace-algorithm.api.spec.ts-3785-          websiteUrl: initialWebsite.websiteUrl,
+test/e2e/marketplace-algorithm.api.spec.ts-3786-          verificationStatus: 'PENDING',
+test/e2e/marketplace-algorithm.api.spec.ts-3787-          verifiedAt: null,
+test/e2e/marketplace-algorithm.api.spec.ts-3788-          verifiedMethod: null,
+test/e2e/marketplace-algorithm.api.spec.ts-3789-        },
+test/e2e/marketplace-algorithm.api.spec.ts-3790-      });
+test/e2e/marketplace-algorithm.api.spec.ts-3791-
+test/e2e/marketplace-algorithm.api.spec.ts-3792-      expect(typeof detail.screenshotUrl).toBe('string');
+--
+src/modules/website/website-verification/website-verification-meta.service.ts-199-        `Failed to send meta verification ${isValid ? 'approved' : 'rejected'} email to ${website.author.email}: ${errorMessage}`,
+src/modules/website/website-verification/website-verification-meta.service.ts-200-      );
+src/modules/website/website-verification/website-verification-meta.service.ts-201-    }
+src/modules/website/website-verification/website-verification-meta.service.ts-202-  }
+src/modules/website/website-verification/website-verification-meta.service.ts-203-
+src/modules/website/website-verification/website-verification-meta.service.ts-204-  private async assertNoPendingVerification(websiteId: string) {
+src/modules/website/website-verification/website-verification-meta.service.ts-205-    const existing = await this.prisma.websiteVerification.findFirst({
+src/modules/website/website-verification/website-verification-meta.service.ts-206-      where: {
+src/modules/website/website-verification/website-verification-meta.service.ts-207-        websiteId,
+src/modules/website/website-verification/website-verification-meta.service.ts-208-        status: {
+src/modules/website/website-verification/website-verification-meta.service.ts:209:          in: ['PENDING', 'REQUESTED_FOR_MANUAL_REVIEW'],
+src/modules/website/website-verification/website-verification-meta.service.ts-210-        },
+src/modules/website/website-verification/website-verification-meta.service.ts-211-      },
+src/modules/website/website-verification/website-verification-meta.service.ts-212-      select: { id: true },
+src/modules/website/website-verification/website-verification-meta.service.ts-213-    });
+src/modules/website/website-verification/website-verification-meta.service.ts-214-
+src/modules/website/website-verification/website-verification-meta.service.ts-215-    if (existing) {
+src/modules/website/website-verification/website-verification-meta.service.ts-216-      throw new BadRequestException(
+src/modules/website/website-verification/website-verification-meta.service.ts-217-        'A verification request is already pending',
+src/modules/website/website-verification/website-verification-meta.service.ts-218-      );
+src/modules/website/website-verification/website-verification-meta.service.ts-219-    }
+--
+src/modules/website/website-verification/website-verification-meta.service.ts-355-        },
+src/modules/website/website-verification/website-verification-meta.service.ts-356-      });
+src/modules/website/website-verification/website-verification-meta.service.ts-357-
+src/modules/website/website-verification/website-verification-meta.service.ts-358-      if (!website) {
+src/modules/website/website-verification/website-verification-meta.service.ts-359-        throw new Error('Website not found');
+src/modules/website/website-verification/website-verification-meta.service.ts-360-      }
+src/modules/website/website-verification/website-verification-meta.service.ts-361-      ///////////---------finish----------//////////
+src/modules/website/website-verification/website-verification-meta.service.ts-362-      await tx.websiteVerification.update({
+src/modules/website/website-verification/website-verification-meta.service.ts-363-        where: { id: verificationId },
+src/modules/website/website-verification/website-verification-meta.service.ts-364-        data: {
+src/modules/website/website-verification/website-verification-meta.service.ts:365:          status: isValid ? 'VERIFIED' : 'VERIFICATION_FAILED',
+src/modules/website/website-verification/website-verification-meta.service.ts-366-          verifiedAt: isValid ? new Date() : null,
+src/modules/website/website-verification/website-verification-meta.service.ts-367-          verifiedDomain: verifiedDomain ?? null,
+src/modules/website/website-verification/website-verification-meta.service.ts-368-          rejectReason: isValid ? null : 'Meta tag not found or invalid',
+src/modules/website/website-verification/website-verification-meta.service.ts-369-          errorMessage: errorMessage ?? null,
+src/modules/website/website-verification/website-verification-meta.service.ts-370-          responseData: JSON.stringify(responseData),
+src/modules/website/website-verification/website-verification-meta.service.ts-371-        },
+src/modules/website/website-verification/website-verification-meta.service.ts-372-      });
+src/modules/website/website-verification/website-verification-meta.service.ts-373-
+src/modules/website/website-verification/website-verification-meta.service.ts-374-      if (isValid) {
+src/modules/website/website-verification/website-verification-meta.service.ts-375-        await tx.website.update({
+--
+src/modules/website/website-verification/website-verification-meta.service.ts-396-            riskScore: 0,
+src/modules/website/website-verification/website-verification-meta.service.ts-397-            diversityScore: 50,
+src/modules/website/website-verification/website-verification-meta.service.ts-398-            firstSuccessBoostActive: true,
+src/modules/website/website-verification/website-verification-meta.service.ts-399-          },
+src/modules/website/website-verification/website-verification-meta.service.ts-400-        });
+src/modules/website/website-verification/website-verification-meta.service.ts-401-        /////-------finish------//////
+src/modules/website/website-verification/website-verification-meta.service.ts-402-      } else {
+src/modules/website/website-verification/website-verification-meta.service.ts-403-        await tx.website.update({
+src/modules/website/website-verification/website-verification-meta.service.ts-404-          where: { id: websiteId },
+src/modules/website/website-verification/website-verification-meta.service.ts-405-          data: {
+src/modules/website/website-verification/website-verification-meta.service.ts:406:            verificationStatus: 'VERIFICATION_FAILED',
+src/modules/website/website-verification/website-verification-meta.service.ts-407-            latestVerificationId: verificationId,
+src/modules/website/website-verification/website-verification-meta.service.ts-408-          },
+src/modules/website/website-verification/website-verification-meta.service.ts-409-        });
+src/modules/website/website-verification/website-verification-meta.service.ts-410-      }
+src/modules/website/website-verification/website-verification-meta.service.ts-411-    });
+src/modules/website/website-verification/website-verification-meta.service.ts-412-
+src/modules/website/website-verification/website-verification-meta.service.ts-413-    if (isValid) {
+src/modules/website/website-verification/website-verification-meta.service.ts-414-      const website = await this.prisma.website.findUnique({
+src/modules/website/website-verification/website-verification-meta.service.ts-415-        where: {
+src/modules/website/website-verification/website-verification-meta.service.ts-416-          id: websiteId,
+--
+src/modules/website/website-verification/website-verification-dns.service.ts-64-
+src/modules/website/website-verification/website-verification-dns.service.ts-65-    let records: string[] | undefined;
+src/modules/website/website-verification/website-verification-dns.service.ts-66-    let isValid = false;
+src/modules/website/website-verification/website-verification-dns.service.ts-67-    let fetchError: Error | undefined;
+src/modules/website/website-verification/website-verification-dns.service.ts-68-
+src/modules/website/website-verification/website-verification-dns.service.ts-69-    const result = await this.prisma.$transaction(async (tx) => {
+src/modules/website/website-verification/website-verification-dns.service.ts-70-      const existing = await tx.websiteVerification.findFirst({
+src/modules/website/website-verification/website-verification-dns.service.ts-71-        where: {
+src/modules/website/website-verification/website-verification-dns.service.ts-72-          websiteId,
+src/modules/website/website-verification/website-verification-dns.service.ts-73-          status: {
+src/modules/website/website-verification/website-verification-dns.service.ts:74:            in: ['PENDING', 'REQUESTED_FOR_MANUAL_REVIEW'],
+src/modules/website/website-verification/website-verification-dns.service.ts-75-          },
+src/modules/website/website-verification/website-verification-dns.service.ts-76-        },
+src/modules/website/website-verification/website-verification-dns.service.ts-77-      });
+src/modules/website/website-verification/website-verification-dns.service.ts-78-
+src/modules/website/website-verification/website-verification-dns.service.ts-79-      if (existing) {
+src/modules/website/website-verification/website-verification-dns.service.ts-80-        throw new BadRequestException(
+src/modules/website/website-verification/website-verification-dns.service.ts-81-          'A verification request is already pending',
+src/modules/website/website-verification/website-verification-dns.service.ts-82-        );
+src/modules/website/website-verification/website-verification-dns.service.ts-83-      }
+src/modules/website/website-verification/website-verification-dns.service.ts-84-
+--
+src/modules/website/website-verification/website-verification-dns.service.ts-323-        },
+src/modules/website/website-verification/website-verification-dns.service.ts-324-      });
+src/modules/website/website-verification/website-verification-dns.service.ts-325-
+src/modules/website/website-verification/website-verification-dns.service.ts-326-      if (!website) {
+src/modules/website/website-verification/website-verification-dns.service.ts-327-        throw new Error('Website not found');
+src/modules/website/website-verification/website-verification-dns.service.ts-328-      }
+src/modules/website/website-verification/website-verification-dns.service.ts-329-      ///////////finish////////
+src/modules/website/website-verification/website-verification-dns.service.ts-330-      await tx.websiteVerification.update({
+src/modules/website/website-verification/website-verification-dns.service.ts-331-        where: { id: verificationId },
+src/modules/website/website-verification/website-verification-dns.service.ts-332-        data: {
+src/modules/website/website-verification/website-verification-dns.service.ts:333:          status: isValid ? 'VERIFIED' : 'VERIFICATION_FAILED',
+src/modules/website/website-verification/website-verification-dns.service.ts-334-          verifiedAt: isValid ? new Date() : null,
+src/modules/website/website-verification/website-verification-dns.service.ts-335-          rejectReason: isValid ? null : 'DNS TXT record not found or invalid',
+src/modules/website/website-verification/website-verification-dns.service.ts-336-          errorMessage: errorMessage ?? null,
+src/modules/website/website-verification/website-verification-dns.service.ts-337-          responseData: JSON.stringify(responseData),
+src/modules/website/website-verification/website-verification-dns.service.ts-338-        },
+src/modules/website/website-verification/website-verification-dns.service.ts-339-      });
+src/modules/website/website-verification/website-verification-dns.service.ts-340-
+src/modules/website/website-verification/website-verification-dns.service.ts-341-      if (isValid) {
+src/modules/website/website-verification/website-verification-dns.service.ts-342-        await tx.website.update({
+src/modules/website/website-verification/website-verification-dns.service.ts-343-          where: { id: websiteId },
+--
+src/modules/website/website-verification/website-verification-dns.service.ts-363-            riskScore: 0,
+src/modules/website/website-verification/website-verification-dns.service.ts-364-            diversityScore: 50,
+src/modules/website/website-verification/website-verification-dns.service.ts-365-            firstSuccessBoostActive: true,
+src/modules/website/website-verification/website-verification-dns.service.ts-366-          },
+src/modules/website/website-verification/website-verification-dns.service.ts-367-        });
+src/modules/website/website-verification/website-verification-dns.service.ts-368-        //////finish /////
+src/modules/website/website-verification/website-verification-dns.service.ts-369-      } else {
+src/modules/website/website-verification/website-verification-dns.service.ts-370-        await tx.website.update({
+src/modules/website/website-verification/website-verification-dns.service.ts-371-          where: { id: websiteId },
+src/modules/website/website-verification/website-verification-dns.service.ts-372-          data: {
+src/modules/website/website-verification/website-verification-dns.service.ts:373:            verificationStatus: 'VERIFICATION_FAILED',
+src/modules/website/website-verification/website-verification-dns.service.ts-374-            latestVerificationId: verificationId,
+src/modules/website/website-verification/website-verification-dns.service.ts-375-          },
+src/modules/website/website-verification/website-verification-dns.service.ts-376-        });
+src/modules/website/website-verification/website-verification-dns.service.ts-377-      }
+src/modules/website/website-verification/website-verification-dns.service.ts-378-    });
+src/modules/website/website-verification/website-verification-dns.service.ts-379-
+src/modules/website/website-verification/website-verification-dns.service.ts-380-    if (isValid) {
+src/modules/website/website-verification/website-verification-dns.service.ts-381-      const website = await this.prisma.website.findUnique({
+src/modules/website/website-verification/website-verification-dns.service.ts-382-        where: {
+src/modules/website/website-verification/website-verification-dns.service.ts-383-          id: websiteId,
+--
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.controller.ts-130-      userId,
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.controller.ts-131-      payload,
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.controller.ts-132-    );
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.controller.ts-133-  }
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.controller.ts-134-
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.controller.ts-135-  @AdminGuard()
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.controller.ts-136-  @Get('pending')
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.controller.ts-137-  @ApiOperation({
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.controller.ts-138-    summary: 'Get all website verification requests',
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.controller.ts-139-    description:
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.controller.ts:140:      'Fetch all website verification requests (pending + manual review). Only admin can access this route.',
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.controller.ts-141-  })
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.controller.ts-142-  @ApiQuery({ name: 'search', required: false, type: String })
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.controller.ts-143-  @ApiQuery({ name: 'page', required: false, type: Number, example: 1 })
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.controller.ts-144-  @ApiQuery({ name: 'limit', required: false, type: Number, example: 10 })
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.controller.ts-145-  @ApiQuery({
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.controller.ts-146-    name: 'type',
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.controller.ts-147-    required: false,
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.controller.ts-148-    enum: WebsiteVerificationType,
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.controller.ts-149-  })
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.controller.ts-150-  @ApiQuery({
+--
+src/modules/website/website-verification/website-verification.service.ts-61-
+src/modules/website/website-verification/website-verification.service.ts-62-      if (website.verificationStatus === 'VERIFIED') {
+src/modules/website/website-verification/website-verification.service.ts-63-        throw new BadRequestException('Website already verified');
+src/modules/website/website-verification/website-verification.service.ts-64-      }
+src/modules/website/website-verification/website-verification.service.ts-65-
+src/modules/website/website-verification/website-verification.service.ts-66-      const existingRequest = await tx.websiteVerification.findFirst({
+src/modules/website/website-verification/website-verification.service.ts-67-        where: {
+src/modules/website/website-verification/website-verification.service.ts-68-          websiteId: website.id,
+src/modules/website/website-verification/website-verification.service.ts-69-          type: 'SCREENSHOT_URL',
+src/modules/website/website-verification/website-verification.service.ts-70-          status: {
+src/modules/website/website-verification/website-verification.service.ts:71:            in: ['PENDING', 'REQUESTED_FOR_MANUAL_REVIEW'],
+src/modules/website/website-verification/website-verification.service.ts-72-          },
+src/modules/website/website-verification/website-verification.service.ts-73-        },
+src/modules/website/website-verification/website-verification.service.ts-74-        select: {
+src/modules/website/website-verification/website-verification.service.ts-75-          id: true,
+src/modules/website/website-verification/website-verification.service.ts-76-        },
+src/modules/website/website-verification/website-verification.service.ts-77-      });
+src/modules/website/website-verification/website-verification.service.ts-78-
+src/modules/website/website-verification/website-verification.service.ts-79-      if (existingRequest) {
+src/modules/website/website-verification/website-verification.service.ts-80-        throw new BadRequestException(
+src/modules/website/website-verification/website-verification.service.ts-81-          'A verification request is already pending',
+src/modules/website/website-verification/website-verification.service.ts-82-        );
+src/modules/website/website-verification/website-verification.service.ts-83-      }
+src/modules/website/website-verification/website-verification.service.ts-84-
+src/modules/website/website-verification/website-verification.service.ts-85-      const verification = await tx.websiteVerification.create({
+src/modules/website/website-verification/website-verification.service.ts-86-        data: {
+src/modules/website/website-verification/website-verification.service.ts-87-          websiteId: website.id,
+src/modules/website/website-verification/website-verification.service.ts-88-          type: 'SCREENSHOT_URL',
+src/modules/website/website-verification/website-verification.service.ts:89:          status: 'REQUESTED_FOR_MANUAL_REVIEW',
+src/modules/website/website-verification/website-verification.service.ts-90-          screenshotImageKey,
+src/modules/website/website-verification/website-verification.service.ts-91-          requestedByUserId: userId,
+src/modules/website/website-verification/website-verification.service.ts-92-        },
+src/modules/website/website-verification/website-verification.service.ts-93-      });
+src/modules/website/website-verification/website-verification.service.ts-94-
+src/modules/website/website-verification/website-verification.service.ts-95-      await tx.website.update({
+src/modules/website/website-verification/website-verification.service.ts-96-        where: { id: website.id },
+src/modules/website/website-verification/website-verification.service.ts-97-        data: {
+src/modules/website/website-verification/website-verification.service.ts-98-          verificationStatus: 'PENDING',
+src/modules/website/website-verification/website-verification.service.ts-99-          latestVerificationId: verification.id,
+--
+src/modules/website/website-verification/website-verification.service.ts-376-      }
+src/modules/website/website-verification/website-verification.service.ts-377-
+src/modules/website/website-verification/website-verification.service.ts-378-      if (website.authorId !== userId) {
+src/modules/website/website-verification/website-verification.service.ts-379-        throw new BadRequestException('Unauthorized');
+src/modules/website/website-verification/website-verification.service.ts-380-      }
+src/modules/website/website-verification/website-verification.service.ts-381-
+src/modules/website/website-verification/website-verification.service.ts-382-      if (website.verificationStatus === 'VERIFIED') {
+src/modules/website/website-verification/website-verification.service.ts-383-        throw new BadRequestException('Website already verified');
+src/modules/website/website-verification/website-verification.service.ts-384-      }
+src/modules/website/website-verification/website-verification.service.ts-385-
+src/modules/website/website-verification/website-verification.service.ts:386:      if (website.verificationStatus !== 'VERIFICATION_FAILED') {
+src/modules/website/website-verification/website-verification.service.ts-387-        throw new BadRequestException(
+src/modules/website/website-verification/website-verification.service.ts-388-          'Manual review can only be requested after failed verification',
+src/modules/website/website-verification/website-verification.service.ts-389-        );
+src/modules/website/website-verification/website-verification.service.ts-390-      }
+src/modules/website/website-verification/website-verification.service.ts-391-
+src/modules/website/website-verification/website-verification.service.ts-392-      const existingPendingReview = await tx.websiteVerification.findFirst({
+src/modules/website/website-verification/website-verification.service.ts-393-        where: {
+src/modules/website/website-verification/website-verification.service.ts-394-          websiteId: website.id,
+src/modules/website/website-verification/website-verification.service.ts:395:          status: 'REQUESTED_FOR_MANUAL_REVIEW',
+src/modules/website/website-verification/website-verification.service.ts-396-          manuallyReviewedByAdminUserId: null,
+src/modules/website/website-verification/website-verification.service.ts-397-        },
+src/modules/website/website-verification/website-verification.service.ts-398-        select: {
+src/modules/website/website-verification/website-verification.service.ts-399-          id: true,
+src/modules/website/website-verification/website-verification.service.ts-400-        },
+src/modules/website/website-verification/website-verification.service.ts-401-      });
+src/modules/website/website-verification/website-verification.service.ts-402-
+src/modules/website/website-verification/website-verification.service.ts-403-      if (existingPendingReview) {
+src/modules/website/website-verification/website-verification.service.ts-404-        throw new BadRequestException(
+src/modules/website/website-verification/website-verification.service.ts:405:          'A manual review request is already pending',
+src/modules/website/website-verification/website-verification.service.ts-406-        );
+src/modules/website/website-verification/website-verification.service.ts-407-      }
+src/modules/website/website-verification/website-verification.service.ts-408-
+src/modules/website/website-verification/website-verification.service.ts-409-      const failedVerification = await tx.websiteVerification.findFirst({
+src/modules/website/website-verification/website-verification.service.ts-410-        where: {
+src/modules/website/website-verification/website-verification.service.ts-411-          websiteId: website.id,
+src/modules/website/website-verification/website-verification.service.ts:412:          status: 'VERIFICATION_FAILED',
+src/modules/website/website-verification/website-verification.service.ts-413-        },
+src/modules/website/website-verification/website-verification.service.ts-414-        orderBy: {
+src/modules/website/website-verification/website-verification.service.ts-415-          createdAt: 'desc',
+src/modules/website/website-verification/website-verification.service.ts-416-        },
+src/modules/website/website-verification/website-verification.service.ts-417-        select: {
+src/modules/website/website-verification/website-verification.service.ts-418-          type: true,
+src/modules/website/website-verification/website-verification.service.ts-419-        },
+src/modules/website/website-verification/website-verification.service.ts-420-      });
+src/modules/website/website-verification/website-verification.service.ts-421-
+src/modules/website/website-verification/website-verification.service.ts-422-      if (!failedVerification) {
+src/modules/website/website-verification/website-verification.service.ts-423-        throw new BadRequestException('Failed verification request not found');
+src/modules/website/website-verification/website-verification.service.ts-424-      }
+src/modules/website/website-verification/website-verification.service.ts-425-
+src/modules/website/website-verification/website-verification.service.ts-426-      const verification = await tx.websiteVerification.create({
+src/modules/website/website-verification/website-verification.service.ts-427-        data: {
+src/modules/website/website-verification/website-verification.service.ts-428-          websiteId: website.id,
+src/modules/website/website-verification/website-verification.service.ts-429-          type: failedVerification.type,
+src/modules/website/website-verification/website-verification.service.ts:430:          status: 'REQUESTED_FOR_MANUAL_REVIEW',
+src/modules/website/website-verification/website-verification.service.ts-431-          requestedByUserId: userId,
+src/modules/website/website-verification/website-verification.service.ts-432-        },
+src/modules/website/website-verification/website-verification.service.ts-433-      });
+src/modules/website/website-verification/website-verification.service.ts-434-
+src/modules/website/website-verification/website-verification.service.ts-435-      await tx.website.update({
+src/modules/website/website-verification/website-verification.service.ts-436-        where: { id: website.id },
+src/modules/website/website-verification/website-verification.service.ts-437-        data: {
+src/modules/website/website-verification/website-verification.service.ts-438-          verificationStatus: 'PENDING',
+src/modules/website/website-verification/website-verification.service.ts-439-          latestVerificationId: verification.id,
+src/modules/website/website-verification/website-verification.service.ts-440-        },
+--
+src/modules/website/website-verification/website-verification.controller.ts-177-    description: 'Unique ID of the website',
+src/modules/website/website-verification/website-verification.controller.ts-178-    example: 'c1f7b9c2-1234-4abc-9f12-abcdef123456',
+src/modules/website/website-verification/website-verification.controller.ts-179-  })
+src/modules/website/website-verification/website-verification.controller.ts-180-  async requestDnsVerification(
+src/modules/website/website-verification/website-verification.controller.ts-181-    @CurrentUser('id') userId: string,
+src/modules/website/website-verification/website-verification.controller.ts-182-    @Param('websiteId') websiteId: string,
+src/modules/website/website-verification/website-verification.controller.ts-183-  ) {
+src/modules/website/website-verification/website-verification.controller.ts-184-    return this.dnsVerification.requestForDnsVerification(websiteId, userId);
+src/modules/website/website-verification/website-verification.controller.ts-185-  }
+src/modules/website/website-verification/website-verification.controller.ts-186-
+src/modules/website/website-verification/website-verification.controller.ts:187:  @Post('manual-review/request/:websiteId')
+src/modules/website/website-verification/website-verification.controller.ts-188-  @ApiOperation({
+src/modules/website/website-verification/website-verification.controller.ts:189:    summary: 'Request manual review after failed website verification',
+src/modules/website/website-verification/website-verification.controller.ts-190-    description:
+src/modules/website/website-verification/website-verification.controller.ts-191-      'Allows a user to request manual admin review after HTML meta tag or DNS TXT verification fails.',
+src/modules/website/website-verification/website-verification.controller.ts-192-  })
+src/modules/website/website-verification/website-verification.controller.ts-193-  @ApiParam({
+src/modules/website/website-verification/website-verification.controller.ts-194-    name: 'websiteId',
+src/modules/website/website-verification/website-verification.controller.ts-195-    type: String,
+src/modules/website/website-verification/website-verification.controller.ts-196-    description: 'Unique ID of the website',
+src/modules/website/website-verification/website-verification.controller.ts-197-    example: 'c1f7b9c2-1234-4abc-9f12-abcdef123456',
+src/modules/website/website-verification/website-verification.controller.ts-198-  })
+src/modules/website/website-verification/website-verification.controller.ts-199-  async requestManualReview(
+
+=== RELEVANT WORKING DIFFS ===
+diff --git a/src/modules/website/website-verification/website-verification.controller.ts b/src/modules/website/website-verification/website-verification.controller.ts
+index 10e33a6..eaf263f 100644
+--- a/src/modules/website/website-verification/website-verification.controller.ts
++++ b/src/modules/website/website-verification/website-verification.controller.ts
+@@ -196,14 +196,6 @@ export class WebsiteVerificationController {
+     description: 'Unique ID of the website',
+     example: 'c1f7b9c2-1234-4abc-9f12-abcdef123456',
+   })
+-  @Post('manual-review/request/:websiteId')
+-  @ApiOperation({
+-    summary: 'Request manual review after failed verification',
+-  })
+-  @ApiParam({
+-    name: 'websiteId',
+-    type: String,
+-  })
+   async requestManualReview(
+     @CurrentUser('id') userId: string,
+     @Param('websiteId') websiteId: string,
+diff --git a/src/modules/website/website-verification/website-verification.service.ts b/src/modules/website/website-verification/website-verification.service.ts
+index fed7055..35765bf 100644
+--- a/src/modules/website/website-verification/website-verification.service.ts
++++ b/src/modules/website/website-verification/website-verification.service.ts
+@@ -243,6 +243,7 @@ export class WebsiteVerificationService {
+                 websiteUrl: true,
+                 logoKey: true,
+                 verificationStatus: true,
++                verifiedMethod: true,
+               },
+             },
+           },
+
+=== RELEVANT FILE STATUS ===
+ M src/modules/website/website-verification/website-verification.controller.ts
+ M src/modules/website/website-verification/website-verification.service.ts
+
+=== REPORT END ===

@@ -1,0 +1,283 @@
+
+> backlyst@0.0.1 test:marketplace:e2e
+> node --env-file=.env -r ts-node/register -r tsconfig-paths/register test/run-marketplace-e2e.ts --reporter=list
+
+MARKETPLACE_E2E_TARGET=localhost:5432/backlyst_marketplace_e2e?schema=public
+MARKETPLACE_E2E_RUN=STARTED
+PLAYWRIGHT_GLOBAL_SETUP=STARTED
+E2E_RESET_TARGET=localhost:5432/backlyst_marketplace_e2e?schema=public
+E2E_DATABASE_RESET=STARTED
+Environment variables loaded from .env
+Prisma schema loaded from prisma/schema
+Datasource "db": PostgreSQL database "backlyst_marketplace_e2e", schema "public" at "localhost:5432"
+
+Applying migration `20260701031305_modify`
+Applying migration `20260701042646_website_schema_modify`
+Applying migration `20260701043309_modify`
+Applying migration `20260701054713_modify`
+Applying migration `20260701054905_modify`
+Applying migration `20260703041450_website_marget_place_tag_schema_added`
+Applying migration `20260703042923_many_to_many_relation_added`
+Applying migration `20260703081019_extend_website_matching_profile_basic`
+Applying migration `20260704023128_add_domain_tracking_models`
+Applying migration `20260714090000_add_marketplace_matching_engine_fields`
+Applying migration `20260715000000_phase0_missing_models`
+Applying migration `20260715042954_marketplace_validation_engine`
+Applying migration `20260715060000_add_risk_event_tracking`
+Applying migration `20260715100000_distribution_niche`
+Applying migration `20260715102545_p1_internal_priority_weight`
+Applying migration `20260715150000_p2_diversity_weight`
+Applying migration `20260716000000_p5_network_concentration`
+Applying migration `20260716090000_t6_marketplace_status`
+Applying migration `20260716100000_t10_pattern_flag`
+Applying migration `20260716110000_t11_relations`
+Applying migration `20260716120000_t_audit_m9_indexes_modeconfig`
+Applying migration `20260717090000_quality_rubric`
+Applying migration `20260717100000_p5b_behaviour_pattern`
+Applying migration `20260717110000_behaviour_weight`
+Applying migration `20260717120000_credit_reason_rejected_failed`
+Applying migration `20260717130000_t6_min_hours_between_matches`
+Applying migration `20260718090000_website_quality_engine`
+Applying migration `20260718100000_ranking_run_log`
+Applying migration `20260718110000_visibility_control_audit`
+Applying migration `20260718120000_website_quality_composite`
+Applying migration `20260718130000_domain_relationship_tracking`
+Applying migration `20260718140000_reciprocal_rules_audit_followups`
+Applying migration `20260718150000_repeat_pair_audit_followups`
+Applying migration `20260721090451_sync_schema_drift`
+
+Database reset successful
+
+The following migration(s) have been applied:
+
+migrations/
+  └─ 20260701031305_modify/
+    └─ migration.sql
+  └─ 20260701042646_website_schema_modify/
+    └─ migration.sql
+  └─ 20260701043309_modify/
+    └─ migration.sql
+  └─ 20260701054713_modify/
+    └─ migration.sql
+  └─ 20260701054905_modify/
+    └─ migration.sql
+  └─ 20260703041450_website_marget_place_tag_schema_added/
+    └─ migration.sql
+  └─ 20260703042923_many_to_many_relation_added/
+    └─ migration.sql
+  └─ 20260703081019_extend_website_matching_profile_basic/
+    └─ migration.sql
+  └─ 20260704023128_add_domain_tracking_models/
+    └─ migration.sql
+  └─ 20260714090000_add_marketplace_matching_engine_fields/
+    └─ migration.sql
+  └─ 20260715000000_phase0_missing_models/
+    └─ migration.sql
+  └─ 20260715042954_marketplace_validation_engine/
+    └─ migration.sql
+  └─ 20260715060000_add_risk_event_tracking/
+    └─ migration.sql
+  └─ 20260715100000_distribution_niche/
+    └─ migration.sql
+  └─ 20260715102545_p1_internal_priority_weight/
+    └─ migration.sql
+  └─ 20260715150000_p2_diversity_weight/
+    └─ migration.sql
+  └─ 20260716000000_p5_network_concentration/
+    └─ migration.sql
+  └─ 20260716090000_t6_marketplace_status/
+    └─ migration.sql
+  └─ 20260716100000_t10_pattern_flag/
+    └─ migration.sql
+  └─ 20260716110000_t11_relations/
+    └─ migration.sql
+  └─ 20260716120000_t_audit_m9_indexes_modeconfig/
+    └─ migration.sql
+  └─ 20260717090000_quality_rubric/
+    └─ migration.sql
+  └─ 20260717100000_p5b_behaviour_pattern/
+    └─ migration.sql
+  └─ 20260717110000_behaviour_weight/
+    └─ migration.sql
+  └─ 20260717120000_credit_reason_rejected_failed/
+    └─ migration.sql
+  └─ 20260717130000_t6_min_hours_between_matches/
+    └─ migration.sql
+  └─ 20260718090000_website_quality_engine/
+    └─ migration.sql
+  └─ 20260718100000_ranking_run_log/
+    └─ migration.sql
+  └─ 20260718110000_visibility_control_audit/
+    └─ migration.sql
+  └─ 20260718120000_website_quality_composite/
+    └─ migration.sql
+  └─ 20260718130000_domain_relationship_tracking/
+    └─ migration.sql
+  └─ 20260718140000_reciprocal_rules_audit_followups/
+    └─ migration.sql
+  └─ 20260718150000_repeat_pair_audit_followups/
+    └─ migration.sql
+  └─ 20260721090451_sync_schema_drift/
+    └─ migration.sql
+
+Running generate... (Use --skip-generate to skip the generators)
+[2K[1A[2K[GRunning generate... - Prisma Client
+[2K[1A[2K[G✔ Generated Prisma Client (v5.22.0) to ./node_modules/.prisma/client in 1.21s
+
+E2E_DATABASE_RESET=PASS
+E2E_DATABASE_GUARD=PASS localhost:5432/backlyst_marketplace_e2e?schema=public
+--- Seeding Marketplace Test Data ---
+E2E_DATABASE_SEED=PASS
+PLAYWRIGHT_BACKEND_READY=http://localhost:5001
+PLAYWRIGHT_BACKEND_PID=72437
+PLAYWRIGHT_GLOBAL_SETUP=PASS
+
+Running 18 tests using 1 worker
+
+  ✓   1 [api] › test/e2e/marketplace-algorithm.api.spec.ts:344:7 › Backlyst Marketplace Algorithm - API Test Suite › 1. Endpoint Discovery & Access Control - Unauthenticated requests blocked (30ms)
+  ✘   2 [api] › test/e2e/marketplace-algorithm.api.spec.ts:351:7 › Backlyst Marketplace Algorithm - API Test Suite › 2. Provider Opportunity Fetching - Active Provider receives opportunity listings (103ms)
+  ✘   3 [api] › test/e2e/marketplace-algorithm.api.spec.ts:412:7 › Backlyst Marketplace Algorithm - API Test Suite › 3. Marketplace Algorithm Suppression Rules - Restricted Profile filtering (105ms)
+  ✓   4 [api] › test/e2e/marketplace-algorithm.api.spec.ts:467:7 › Backlyst Marketplace Algorithm - API Test Suite › 4. Task Creation Payload Validation & Credit Requirements (194ms)
+CONCURRENT_APPLICATION_STATUSES=201,400,400
+  ✓   5 [api] › test/e2e/marketplace-algorithm.api.spec.ts:633:7 › Backlyst Marketplace Algorithm - API Test Suite › 5. Real Concurrency & Duplicate Action Protection - Concurrent Application (372ms)
+  ✓   6 [api] › test/e2e/marketplace-algorithm.api.spec.ts:749:7 › Backlyst Marketplace Algorithm - API Test Suite › 6. TC-WF-001 Provider Password Login & Current User Contract (271ms)
+  ✓   7 [api] › test/e2e/marketplace-algorithm.api.spec.ts:761:7 › Backlyst Marketplace Algorithm - API Test Suite › 7. TC-WF-002 Requester Password Login & Current User Contract (254ms)
+  ✓   8 [api] › test/e2e/marketplace-algorithm.api.spec.ts:772:7 › Backlyst Marketplace Algorithm - API Test Suite › 8. TC-WF-003 Administrator Password Login & Current User Contract (252ms)
+  ✓   9 [api] › test/e2e/marketplace-algorithm.api.spec.ts:783:7 › Backlyst Marketplace Algorithm - API Test Suite › 9. TC-WF-004 Logout Authenticated Actor (153ms)
+  ✓  10 [api] › test/e2e/marketplace-algorithm.api.spec.ts:916:7 › Backlyst Marketplace Algorithm - API Test Suite › 10. TC-WF-005 Admin Creates Fixed User (402ms)
+PUBLIC_REGISTRATION_REGISTER_STATUS=404
+PUBLIC_REGISTRATION_USER_CREATED=false
+PUBLIC_REGISTRATION_OTP_COUNT=0
+PUBLIC_REGISTRATION_VERIFY_STATUS=404
+  ✓  11 [api] › test/e2e/marketplace-algorithm.api.spec.ts:1114:7 › Backlyst Marketplace Algorithm - API Test Suite › 11. TC-WF-006 Public Registration Conflict Verification (34ms)
+GOOGLE_OAUTH_INITIATION_STATUS=302
+GOOGLE_FIXED_USER_POLICY=PASS
+GOOGLE_OAUTH_CALLBACK_EXECUTION=BLOCKED_EXTERNAL_DEPENDENCY
+  ✓  12 [api] › test/e2e/marketplace-algorithm.api.spec.ts:1248:7 › Backlyst Marketplace Algorithm - API Test Suite › 12. TC-WF-007 Google Authentication Fixed-User Policy (Local Contract) (114ms)
+TC_WF_008_WEBSITE_CREATE=PASS
+TC_WF_008_MY_WEBSITES=PASS
+TC_WF_008_WEBSITE_DETAIL=PASS
+TC_WF_008_NEGATIVE_MATRIX=PASS
+  ✓  13 [api] › test/e2e/marketplace-algorithm.api.spec.ts:1604:7 › Backlyst Marketplace Algorithm - API Test Suite › 13. TC-WF-008 Register Provider/Requester Website (230ms)
+TC_WF_009_OWNER_UPDATE=PASS
+TC_WF_009_READ_BACK=PASS
+TC_WF_009_OWNERSHIP_MATRIX=PASS
+TC_WF_009_NO_UNEXPECTED_SIDE_EFFECTS=PASS
+  ✓  14 [api] › test/e2e/marketplace-algorithm.api.spec.ts:1953:7 › Backlyst Marketplace Algorithm - API Test Suite › 14. TC-WF-009 Update Owned Website (307ms)
+TC_WF_010_OWNER_DELETE=PASS
+TC_WF_010_SOFT_DELETE_STATE=PASS
+TC_WF_010_HIDDEN_FROM_READS=PASS
+TC_WF_010_OWNERSHIP_MATRIX=PASS
+TC_WF_010_NO_UNEXPECTED_CASCADE=PASS
+  ✓  15 [api] › test/e2e/marketplace-algorithm.api.spec.ts:2259:7 › Backlyst Marketplace Algorithm - API Test Suite › 15. TC-WF-010 Delete Owned Website (342ms)
+TC_WF_011_OWNERSHIP_MATRIX=PASS
+TC_WF_011_DNS_REQUEST=PASS
+TC_WF_011_READ_BACK=PASS
+TC_WF_011_NO_UNEXPECTED_SIDE_EFFECTS=PASS
+  ✓  16 [api] › test/e2e/marketplace-algorithm.api.spec.ts:2512:7 › Backlyst Marketplace Algorithm - API Test Suite › 16. TC-WF-011 Request DNS Verification (375ms)
+TC_WF_012_META_TAG_CONFIG=PASS
+TC_WF_012_OWNERSHIP_MATRIX=PASS
+TC_WF_012_META_TAG_REQUEST=PASS
+TC_WF_012_READ_BACK=PASS
+TC_WF_012_NO_UNEXPECTED_SIDE_EFFECTS=PASS
+  ✓  17 [api] › test/e2e/marketplace-algorithm.api.spec.ts:2908:7 › Backlyst Marketplace Algorithm - API Test Suite › 17. TC-WF-012 Request Meta-Tag Verification (348ms)
+  ✘  18 [api] › test/e2e/marketplace-algorithm.api.spec.ts:3371:7 › Backlyst Marketplace Algorithm - API Test Suite › 18. TC-WF-013 Request Screenshot Verification (280ms)
+PLAYWRIGHT_GLOBAL_TEARDOWN=STARTED
+PLAYWRIGHT_BACKEND_STOPPED=PASS
+PLAYWRIGHT_GLOBAL_TEARDOWN=PASS
+
+
+  1) [api] › test/e2e/marketplace-algorithm.api.spec.ts:351:7 › Backlyst Marketplace Algorithm - API Test Suite › 2. Provider Opportunity Fetching - Active Provider receives opportunity listings 
+
+    Error: Active-provider opportunities failed with HTTP 400: {"success":false,"statusCode":400,"message":["limit must not be greater than 50"]}
+
+    expect(received).toBeTruthy()
+
+    Received: false
+
+      372 |       response.ok(),
+      373 |       `Active-provider opportunities failed with HTTP ${response.status()}: ${rawBody.slice(0, 1000)}`,
+    > 374 |     ).toBeTruthy();
+          |       ^
+      375 |
+      376 |     let body: any;
+      377 |
+        at /Users/betopia/Desktop/projects/tommackay001 || FO528F3AACFC7/backlyst-backend/test/e2e/marketplace-algorithm.api.spec.ts:374:7
+
+    Error Context: test-results/marketplace-algorithm.api--96bac-ceives-opportunity-listings-api/error-context.md
+
+    Error Context: test-results/marketplace-algorithm.api--96bac-ceives-opportunity-listings-api/error-context.md
+
+    attachment #3: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/marketplace-algorithm.api--96bac-ceives-opportunity-listings-api/trace.zip
+    Usage:
+
+        npx playwright show-trace test-results/marketplace-algorithm.api--96bac-ceives-opportunity-listings-api/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  2) [api] › test/e2e/marketplace-algorithm.api.spec.ts:412:7 › Backlyst Marketplace Algorithm - API Test Suite › 3. Marketplace Algorithm Suppression Rules - Restricted Profile filtering 
+
+    Error: Restricted-provider opportunities failed with HTTP 400: {"success":false,"statusCode":400,"message":["limit must not be greater than 50"]}
+
+    expect(received).toBeTruthy()
+
+    Received: false
+
+      433 |       response.ok(),
+      434 |       `Restricted-provider opportunities failed with HTTP ${response.status()}: ${rawBody.slice(0, 1000)}`,
+    > 435 |     ).toBeTruthy();
+          |       ^
+      436 |
+      437 |     let body: any;
+      438 |
+        at /Users/betopia/Desktop/projects/tommackay001 || FO528F3AACFC7/backlyst-backend/test/e2e/marketplace-algorithm.api.spec.ts:435:7
+
+    Error Context: test-results/marketplace-algorithm.api--5ecb3-estricted-Profile-filtering-api/error-context.md
+
+    Error Context: test-results/marketplace-algorithm.api--5ecb3-estricted-Profile-filtering-api/error-context.md
+
+    attachment #3: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/marketplace-algorithm.api--5ecb3-estricted-Profile-filtering-api/trace.zip
+    Usage:
+
+        npx playwright show-trace test-results/marketplace-algorithm.api--5ecb3-estricted-Profile-filtering-api/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  3) [api] › test/e2e/marketplace-algorithm.api.spec.ts:3371:7 › Backlyst Marketplace Algorithm - API Test Suite › 18. TC-WF-013 Request Screenshot Verification 
+
+    Error: Unknown screenshot field produced HTTP 201: {"success":true,"message":"Screenshot verification submitted for review","data":{"websiteId":"88888888-8888-4888-8888-888888888888","websiteVerificationId":"e67ff2a8-9427-4877-bd2b-c1188f6732fd"}}
+
+    expect(received).toBe(expected) // Object.is equality
+
+    Expected: 400
+    Received: 201
+
+      3531 |         unknownFieldResponse.status(),
+      3532 |         `Unknown screenshot field produced HTTP ${unknownFieldResponse.status()}: ${unknownFieldBody.slice(0, 500)}`,
+    > 3533 |       ).toBe(400);
+           |         ^
+      3534 |
+      3535 |       const invalidKeyResponse = await request.post(
+      3536 |         '/website-verification/screenshot/request',
+        at /Users/betopia/Desktop/projects/tommackay001 || FO528F3AACFC7/backlyst-backend/test/e2e/marketplace-algorithm.api.spec.ts:3533:9
+
+    Error Context: test-results/marketplace-algorithm.api--30109-est-Screenshot-Verification-api/error-context.md
+
+    Error Context: test-results/marketplace-algorithm.api--30109-est-Screenshot-Verification-api/error-context.md
+
+    attachment #3: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/marketplace-algorithm.api--30109-est-Screenshot-Verification-api/trace.zip
+    Usage:
+
+        npx playwright show-trace test-results/marketplace-algorithm.api--30109-est-Screenshot-Verification-api/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  3 failed
+    [api] › test/e2e/marketplace-algorithm.api.spec.ts:351:7 › Backlyst Marketplace Algorithm - API Test Suite › 2. Provider Opportunity Fetching - Active Provider receives opportunity listings 
+    [api] › test/e2e/marketplace-algorithm.api.spec.ts:412:7 › Backlyst Marketplace Algorithm - API Test Suite › 3. Marketplace Algorithm Suppression Rules - Restricted Profile filtering 
+    [api] › test/e2e/marketplace-algorithm.api.spec.ts:3371:7 › Backlyst Marketplace Algorithm - API Test Suite › 18. TC-WF-013 Request Screenshot Verification 
+  15 passed (26.3s)
+MARKETPLACE_E2E_RUN=FAILED exitCode=1

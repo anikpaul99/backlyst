@@ -1,0 +1,2280 @@
+=== REPOSITORY GUARD ===
+BRANCH=fix/prisma-migration-history
+HEAD=326fda43996b07cd9d7563cb1922426f1496cedd
+SUBJECT=fix: secure meta-tag website verification workflow
+REMOTE_HEAD=326fda43996b07cd9d7563cb1922426f1496cedd
+PREEXISTING_STAGED_FILES=NONE
+
+=== RELEVANT FILE STATUS ===
+ M src/modules/website/website-verification/website-verification.service.ts
+
+=== SERVICE CURRENT DIFF AGAINST HEAD ===
+diff --git a/src/modules/website/website-verification/website-verification.service.ts b/src/modules/website/website-verification/website-verification.service.ts
+index b5bb49f..fa03edc 100644
+--- a/src/modules/website/website-verification/website-verification.service.ts
++++ b/src/modules/website/website-verification/website-verification.service.ts
+@@ -222,6 +222,7 @@ export class WebsiteVerificationService {
+                 websiteUrl: true,
+                 logoKey: true,
+                 verificationStatus: true,
++                verifiedMethod: true,
+               },
+             },
+           },
+
+=== SERVICE DIFF SUMMARY ===
+1	0	src/modules/website/website-verification/website-verification.service.ts
+ src/modules/website/website-verification/website-verification.service.ts | 1 +
+ 1 file changed, 1 insertion(+)
+SERVICE_DIFF_CHECK_EXIT_CODE=0
+
+=== COMMITTED SCREENSHOT SERVICE IMPLEMENTATION ===
+     1	import {
+     2	  BadRequestException,
+     3	  Injectable,
+     4	  NotFoundException,
+     5	} from '@nestjs/common';
+     6	import { PrismaService } from 'src/prisma/prisma.service';
+     7	import { VerifyWebsiteByScreenshotDto } from './dto/website-verification.dto';
+     8	import { sendResponse } from 'src/utils/sendResponse';
+     9	import { ApiTags } from '@nestjs/swagger';
+    10	import {
+    11	  Prisma,
+    12	  WebsiteVerificationStatus,
+    13	  WebsiteVerificationType,
+    14	} from '@prisma/client';
+    15	import { AwsS3Service } from 'src/common/upload-file/aws-s3.service';
+    16	
+    17	const WEBSITE_VERIFICATION_CONFIG_ID = 'WEBSITE_VERIFICATION_CONFIG';
+    18	
+    19	@ApiTags('Website Verification')
+    20	@Injectable()
+    21	export class WebsiteVerificationService {
+    22	  constructor(
+    23	    private readonly prisma: PrismaService,
+    24	    private readonly s3: AwsS3Service,
+    25	  ) {}
+    26	
+    27	  async requestScreenshotVerification(
+    28	    userId: string,
+    29	    payload: VerifyWebsiteByScreenshotDto,
+    30	  ) {
+    31	    const screenshotImageKey = payload.screenshotImageKey?.trim();
+    32	    if (!screenshotImageKey) {
+    33	      throw new BadRequestException('screenshotImageKey is required');
+    34	    }
+    35	
+    36	    if (!screenshotImageKey.startsWith('website-verification/')) {
+    37	      throw new BadRequestException('Invalid screenshot image key');
+    38	    }
+    39	
+    40	    return await this.prisma.$transaction(async (tx) => {
+    41	      const website = await tx.website.findUnique({
+    42	        where: { id: payload.websiteId },
+    43	        select: {
+    44	          id: true,
+    45	          authorId: true,
+    46	          verificationStatus: true,
+    47	          isDeleted: true,
+    48	        },
+    49	      });
+    50	
+    51	      if (!website || website.isDeleted) {
+    52	        throw new BadRequestException('Website not found');
+    53	      }
+    54	
+    55	      if (website.authorId !== userId) {
+    56	        throw new BadRequestException('Unauthorized');
+    57	      }
+    58	
+    59	      if (website.verificationStatus === 'VERIFIED') {
+    60	        throw new BadRequestException('Website already verified');
+    61	      }
+    62	
+    63	      // ⚡ DB enforces uniqueness now → no race condition possible
+    64	      const verification = await tx.websiteVerification.create({
+    65	        data: {
+    66	          websiteId: website.id,
+    67	          type: 'SCREENSHOT_URL',
+    68	          status: 'REQUESTED_FOR_MANUAL_REVIEW',
+    69	          screenshotImageKey,
+    70	          requestedByUserId: userId,
+    71	        },
+    72	      });
+    73	
+    74	      await tx.website.update({
+    75	        where: { id: website.id },
+    76	        data: {
+    77	          verificationStatus: 'PENDING',
+    78	          latestVerificationId: verification.id,
+    79	        },
+    80	      });
+    81	
+    82	      return sendResponse('Screenshot verification submitted for review', {
+    83	        websiteId: website.id,
+    84	        websiteVerificationId: verification.id,
+    85	      });
+    86	    });
+    87	  }
+    88	
+    89	  async seeVerificationDetails(verificationId: string, userId: string) {
+    90	    const verification = await this.prisma.websiteVerification.findFirst({
+    91	      where: {
+    92	        id: verificationId,
+    93	        requestedByUserId: userId,
+    94	      },
+    95	
+    96	      select: {
+    97	        id: true,
+    98	        createdAt: true,
+    99	        websiteId: true,
+   100	        status: true,
+   101	        type: true,
+   102	        screenshotImageKey: true,
+   103	        rejectReason: true,
+   104	        website: {
+   105	          select: {
+   106	            id: true,
+   107	            name: true,
+   108	            logoKey: true,
+   109	            websiteUrl: true,
+   110	            verificationStatus: true,
+   111	            verifiedAt: true,
+   112	            verifiedMethod: true,
+   113	          },
+   114	        },
+   115	      },
+   116	    });
+   117	
+   118	    if (!verification) {
+   119	      throw new NotFoundException('Verification not found');
+   120	    }
+   121	
+   122	    const [screenshotUrl, logoUrl] = await Promise.all([
+   123	      verification.screenshotImageKey
+   124	        ? this.s3
+   125	            .getDownloadUrl(verification.screenshotImageKey)
+
+=== CURRENT SCREENSHOT SERVICE IMPLEMENTATION ===
+     1	import {
+     2	  BadRequestException,
+     3	  Injectable,
+     4	  NotFoundException,
+     5	} from '@nestjs/common';
+     6	import { PrismaService } from 'src/prisma/prisma.service';
+     7	import { VerifyWebsiteByScreenshotDto } from './dto/website-verification.dto';
+     8	import { sendResponse } from 'src/utils/sendResponse';
+     9	import { ApiTags } from '@nestjs/swagger';
+    10	import {
+    11	  Prisma,
+    12	  WebsiteVerificationStatus,
+    13	  WebsiteVerificationType,
+    14	} from '@prisma/client';
+    15	import { AwsS3Service } from 'src/common/upload-file/aws-s3.service';
+    16	
+    17	const WEBSITE_VERIFICATION_CONFIG_ID = 'WEBSITE_VERIFICATION_CONFIG';
+    18	
+    19	@ApiTags('Website Verification')
+    20	@Injectable()
+    21	export class WebsiteVerificationService {
+    22	  constructor(
+    23	    private readonly prisma: PrismaService,
+    24	    private readonly s3: AwsS3Service,
+    25	  ) {}
+    26	
+    27	  async requestScreenshotVerification(
+    28	    userId: string,
+    29	    payload: VerifyWebsiteByScreenshotDto,
+    30	  ) {
+    31	    const screenshotImageKey = payload.screenshotImageKey?.trim();
+    32	    if (!screenshotImageKey) {
+    33	      throw new BadRequestException('screenshotImageKey is required');
+    34	    }
+    35	
+    36	    if (!screenshotImageKey.startsWith('website-verification/')) {
+    37	      throw new BadRequestException('Invalid screenshot image key');
+    38	    }
+    39	
+    40	    return await this.prisma.$transaction(async (tx) => {
+    41	      const website = await tx.website.findUnique({
+    42	        where: { id: payload.websiteId },
+    43	        select: {
+    44	          id: true,
+    45	          authorId: true,
+    46	          verificationStatus: true,
+    47	          isDeleted: true,
+    48	        },
+    49	      });
+    50	
+    51	      if (!website || website.isDeleted) {
+    52	        throw new BadRequestException('Website not found');
+    53	      }
+    54	
+    55	      if (website.authorId !== userId) {
+    56	        throw new BadRequestException('Unauthorized');
+    57	      }
+    58	
+    59	      if (website.verificationStatus === 'VERIFIED') {
+    60	        throw new BadRequestException('Website already verified');
+    61	      }
+    62	
+    63	      // ⚡ DB enforces uniqueness now → no race condition possible
+    64	      const verification = await tx.websiteVerification.create({
+    65	        data: {
+    66	          websiteId: website.id,
+    67	          type: 'SCREENSHOT_URL',
+    68	          status: 'REQUESTED_FOR_MANUAL_REVIEW',
+    69	          screenshotImageKey,
+    70	          requestedByUserId: userId,
+    71	        },
+    72	      });
+    73	
+    74	      await tx.website.update({
+    75	        where: { id: website.id },
+    76	        data: {
+    77	          verificationStatus: 'PENDING',
+    78	          latestVerificationId: verification.id,
+    79	        },
+    80	      });
+    81	
+    82	      return sendResponse('Screenshot verification submitted for review', {
+    83	        websiteId: website.id,
+    84	        websiteVerificationId: verification.id,
+    85	      });
+    86	    });
+    87	  }
+    88	
+    89	  async seeVerificationDetails(verificationId: string, userId: string) {
+    90	    const verification = await this.prisma.websiteVerification.findFirst({
+    91	      where: {
+    92	        id: verificationId,
+    93	        requestedByUserId: userId,
+    94	      },
+    95	
+    96	      select: {
+    97	        id: true,
+    98	        createdAt: true,
+    99	        websiteId: true,
+   100	        status: true,
+   101	        type: true,
+   102	        screenshotImageKey: true,
+   103	        rejectReason: true,
+   104	        website: {
+   105	          select: {
+   106	            id: true,
+   107	            name: true,
+   108	            logoKey: true,
+   109	            websiteUrl: true,
+   110	            verificationStatus: true,
+   111	            verifiedAt: true,
+   112	            verifiedMethod: true,
+   113	          },
+   114	        },
+   115	      },
+   116	    });
+   117	
+   118	    if (!verification) {
+   119	      throw new NotFoundException('Verification not found');
+   120	    }
+   121	
+   122	    const [screenshotUrl, logoUrl] = await Promise.all([
+   123	      verification.screenshotImageKey
+   124	        ? this.s3
+   125	            .getDownloadUrl(verification.screenshotImageKey)
+   126	            .then((r) => r.downloadUrl)
+   127	        : null,
+   128	
+   129	      verification.website.logoKey
+   130	        ? this.s3
+   131	            .getDownloadUrl(verification.website.logoKey)
+   132	            .then((r) => r.downloadUrl)
+   133	        : null,
+   134	    ]);
+   135	
+   136	    const { screenshotImageKey, website, ...rest } = verification;
+   137	
+   138	    return {
+   139	      ...rest,
+   140	
+   141	      screenshotUrl,
+   142	
+   143	      website: {
+   144	        ...website,
+   145	        logoUrl,
+
+=== CURRENT SCREENSHOT DTO ===
+     1	import { ApiProperty } from '@nestjs/swagger';
+     2	import { IsNotEmpty, IsString } from 'class-validator';
+     3	
+     4	export class VerifyWebsiteByScreenshotDto {
+     5	  @ApiProperty({
+     6	    example: '1234567890',
+     7	    description: 'Website ID to be verified',
+     8	  })
+     9	  @IsString()
+    10	  @IsNotEmpty()
+    11	  websiteId!: string;
+    12	
+    13	  @ApiProperty({
+    14	    example: 'website-verification/1719980000000-homepage.png',
+    15	    description: 'S3 object key of the uploaded verification screenshot.',
+    16	  })
+    17	  @IsString()
+    18	  @IsNotEmpty()
+    19	  screenshotImageKey!: string;
+    20	}
+
+=== CURRENT SCREENSHOT CONTROLLER ROUTE ===
+     1	import {
+     2	  Body,
+     3	  Controller,
+     4	  DefaultValuePipe,
+     5	  Get,
+     6	  Param,
+     7	  ParseIntPipe,
+     8	  Post,
+     9	  Query,
+    10	} from '@nestjs/common';
+    11	import { WebsiteVerificationService } from './website-verification.service';
+    12	import { VerifyWebsiteByScreenshotDto } from './dto/website-verification.dto';
+    13	import { CurrentUser } from 'src/common/decorator/current-user.decorator';
+    14	import {
+    15	  ApiBearerAuth,
+    16	  ApiOperation,
+    17	  ApiParam,
+    18	  ApiQuery,
+    19	  ApiTags,
+    20	} from '@nestjs/swagger';
+    21	import { UserGuard } from 'src/common/guards/auth/user.guard';
+    22	import {
+    23	  WebsiteVerificationStatus,
+    24	  WebsiteVerificationType,
+    25	} from '@prisma/client';
+    26	import { Public } from 'src/common/decorator/public.decorator';
+    27	import { WebsiteVerificationMetaService } from './website-verification-meta.service';
+    28	import { WebsiteVerificationDnsService } from './website-verification-dns.service';
+    29	import { ACCESS_TOKEN } from 'src/common/constants/auth.constants';
+    30	
+    31	@ApiTags('Website Verification')
+    32	@Controller('website-verification')
+    33	@UserGuard()
+    34	@ApiBearerAuth(ACCESS_TOKEN)
+    35	export class WebsiteVerificationController {
+    36	  constructor(
+    37	    private readonly websiteVerificationService: WebsiteVerificationService,
+    38	    private readonly metaVerification: WebsiteVerificationMetaService,
+    39	    private readonly dnsVerification: WebsiteVerificationDnsService,
+    40	  ) {}
+    41	
+    42	  @Post('screenshot/request')
+    43	  @ApiOperation({
+    44	    summary: 'Request website verification via screenshot',
+    45	    description:
+    46	      'Submit an already-uploaded screenshot S3 key showing ownership of the website. This request will be reviewed manually by admin.',
+    47	  })
+    48	  async requestScreenshotVerification(
+    49	    @Body() payload: VerifyWebsiteByScreenshotDto,
+    50	    @CurrentUser('id') userId: string,
+    51	  ) {
+    52	    return this.websiteVerificationService.requestScreenshotVerification(
+    53	      userId,
+    54	      payload,
+    55	    );
+    56	  }
+    57	
+    58	  @Get('details/:id')
+    59	  @ApiOperation({
+    60	    summary: 'Get verification request details by ID',
+    61	    description:
+    62	      'Get details of a specific website verification request by its unique ID.',
+    63	  })
+    64	  @ApiParam({
+    65	    name: 'id',
+    66	    type: String,
+    67	    description: 'Unique ID of the website verification request',
+    68	    example: 'c1f7b9c2-1234-4abc-9f12-abcdef123456',
+    69	  })
+    70	  async seeWebsiteVerificationRequest(
+    71	    @CurrentUser('id') userId: string,
+    72	    @Param('id') id: string,
+    73	  ) {
+    74	    return this.websiteVerificationService.seeVerificationDetails(id, userId);
+    75	  }
+    76	
+    77	  @Get('my-requests')
+    78	  @ApiOperation({
+    79	    summary: 'Get my website verification requests',
+    80	    description:
+    81	      'Get a list of website verification requests made by the authenticated user with optional filters, search, and pagination.',
+    82	  })
+    83	  @ApiQuery({
+    84	    name: 'search',
+    85	    required: false,
+    86	    type: String,
+    87	  })
+    88	  @ApiQuery({
+    89	    name: 'page',
+    90	    required: false,
+    91	    type: Number,
+    92	    example: 1,
+    93	  })
+    94	  @ApiQuery({
+    95	    name: 'limit',
+    96	    required: false,
+    97	    type: Number,
+    98	    example: 10,
+    99	  })
+   100	  @ApiQuery({
+   101	    name: 'type',
+   102	    required: false,
+   103	    enum: WebsiteVerificationType,
+   104	  })
+   105	  @ApiQuery({
+   106	    name: 'status',
+   107	    required: false,
+   108	    enum: WebsiteVerificationStatus,
+   109	  })
+   110	  async getMyVerificationRequests(
+   111	    @CurrentUser('id') userId: string,
+   112	
+   113	    @Query('search') search?: string,
+   114	
+   115	    @Query('page', new DefaultValuePipe(1), ParseIntPipe) page?: number,
+
+=== SCREENSHOT SERVICE SYMBOL INVENTORY ===
+19-@ApiTags('Website Verification')
+20-@Injectable()
+21-export class WebsiteVerificationService {
+22-  constructor(
+23-    private readonly prisma: PrismaService,
+24-    private readonly s3: AwsS3Service,
+25-  ) {}
+26-
+27:  async requestScreenshotVerification(
+28-    userId: string,
+29-    payload: VerifyWebsiteByScreenshotDto,
+30-  ) {
+31:    const screenshotImageKey = payload.screenshotImageKey?.trim();
+32:    if (!screenshotImageKey) {
+33:      throw new BadRequestException('screenshotImageKey is required');
+34-    }
+35-
+36:    if (!screenshotImageKey.startsWith('website-verification/')) {
+37-      throw new BadRequestException('Invalid screenshot image key');
+38-    }
+39-
+40-    return await this.prisma.$transaction(async (tx) => {
+41-      const website = await tx.website.findUnique({
+42-        where: { id: payload.websiteId },
+43-        select: {
+44-          id: true,
+45:          authorId: true,
+46-          verificationStatus: true,
+47-          isDeleted: true,
+48-        },
+49-      });
+50-
+51-      if (!website || website.isDeleted) {
+52-        throw new BadRequestException('Website not found');
+53-      }
+54-
+55:      if (website.authorId !== userId) {
+56-        throw new BadRequestException('Unauthorized');
+57-      }
+58-
+59-      if (website.verificationStatus === 'VERIFIED') {
+60:        throw new BadRequestException('Website already verified');
+61-      }
+62-
+63-      // ⚡ DB enforces uniqueness now → no race condition possible
+64-      const verification = await tx.websiteVerification.create({
+65-        data: {
+66-          websiteId: website.id,
+67:          type: 'SCREENSHOT_URL',
+68:          status: 'REQUESTED_FOR_MANUAL_REVIEW',
+69:          screenshotImageKey,
+70-          requestedByUserId: userId,
+71-        },
+72-      });
+73-
+74-      await tx.website.update({
+75-        where: { id: website.id },
+76-        data: {
+77-          verificationStatus: 'PENDING',
+78:          latestVerificationId: verification.id,
+79-        },
+80-      });
+81-
+82-      return sendResponse('Screenshot verification submitted for review', {
+83-        websiteId: website.id,
+84-        websiteVerificationId: verification.id,
+85-      });
+86-    });
+--
+94-      },
+95-
+96-      select: {
+97-        id: true,
+98-        createdAt: true,
+99-        websiteId: true,
+100-        status: true,
+101-        type: true,
+102:        screenshotImageKey: true,
+103-        rejectReason: true,
+104-        website: {
+105-          select: {
+106-            id: true,
+107-            name: true,
+108-            logoKey: true,
+109-            websiteUrl: true,
+110-            verificationStatus: true,
+--
+115-      },
+116-    });
+117-
+118-    if (!verification) {
+119-      throw new NotFoundException('Verification not found');
+120-    }
+121-
+122-    const [screenshotUrl, logoUrl] = await Promise.all([
+123:      verification.screenshotImageKey
+124-        ? this.s3
+125:            .getDownloadUrl(verification.screenshotImageKey)
+126-            .then((r) => r.downloadUrl)
+127-        : null,
+128-
+129-      verification.website.logoKey
+130-        ? this.s3
+131-            .getDownloadUrl(verification.website.logoKey)
+132-            .then((r) => r.downloadUrl)
+133-        : null,
+134-    ]);
+135-
+136:    const { screenshotImageKey, website, ...rest } = verification;
+137-
+138-    return {
+139-      ...rest,
+140-
+141-      screenshotUrl,
+142-
+143-      website: {
+144-        ...website,
+--
+209-            createdAt: 'desc',
+210-          },
+211-
+212-          select: {
+213-            id: true,
+214-            status: true,
+215-            type: true,
+216-            createdAt: true,
+217:            screenshotImageKey: true,
+218-            website: {
+219-              select: {
+220-                id: true,
+221-                name: true,
+222-                websiteUrl: true,
+223-                logoKey: true,
+224-                verificationStatus: true,
+225-                verifiedMethod: true,
+--
+236-          where: baseWhere,
+237-        }),
+238-      ]);
+239-
+240-    // ✅ batch resolve all assets in parallel
+241-    const data = await Promise.all(
+242-      verifications.map(async (v) => {
+243-        const [screenshotUrl, logoUrl] = await Promise.all([
+244:          v.screenshotImageKey
+245-            ? this.s3
+246:                .getDownloadUrl(v.screenshotImageKey)
+247-                .then((r) => r.downloadUrl)
+248-            : null,
+249-
+250-          v.website?.logoKey
+251-            ? this.s3
+252-                .getDownloadUrl(v.website.logoKey)
+253-                .then((r) => r.downloadUrl)
+254-            : null,
+255-        ]);
+256-
+257:        const { screenshotImageKey, website, ...rest } = v;
+258-
+259-        return {
+260-          ...rest,
+261-
+262-          screenshotUrl,
+263-
+264-          website: {
+265-            ...website,
+--
+339-  }
+340-
+341-  async requestManualReview(userId: string, websiteId: string) {
+342-    return await this.prisma.$transaction(async (tx) => {
+343-      const website = await tx.website.findUnique({
+344-        where: { id: websiteId },
+345-        select: {
+346-          id: true,
+347:          authorId: true,
+348-          isDeleted: true,
+349-          verificationStatus: true,
+350-        },
+351-      });
+352-
+353-      if (!website || website.isDeleted) {
+354-        throw new BadRequestException('Website not found');
+355-      }
+356-
+357:      if (website.authorId !== userId) {
+358-        throw new BadRequestException('Unauthorized');
+359-      }
+360-
+361-      if (website.verificationStatus === 'VERIFIED') {
+362:        throw new BadRequestException('Website already verified');
+363-      }
+364-
+365-      if (website.verificationStatus !== 'VERIFICATION_FAILED') {
+366-        throw new BadRequestException(
+367-          'Manual review can only be requested after failed verification',
+368-        );
+369-      }
+370-
+371-      const existingPendingReview = await tx.websiteVerification.findFirst({
+372-        where: {
+373-          websiteId: website.id,
+374:          status: 'REQUESTED_FOR_MANUAL_REVIEW',
+375-          manuallyReviewedByAdminUserId: null,
+376-        },
+377-        select: {
+378-          id: true,
+379-        },
+380-      });
+381-
+382-      if (existingPendingReview) {
+383-        throw new BadRequestException(
+384:          'A manual review request is already pending',
+385-        );
+386-      }
+387-
+388-      const failedVerification = await tx.websiteVerification.findFirst({
+389-        where: {
+390-          websiteId: website.id,
+391-          status: 'VERIFICATION_FAILED',
+392-        },
+--
+401-      if (!failedVerification) {
+402-        throw new BadRequestException('Failed verification request not found');
+403-      }
+404-
+405-      const verification = await tx.websiteVerification.create({
+406-        data: {
+407-          websiteId: website.id,
+408-          type: failedVerification.type,
+409:          status: 'REQUESTED_FOR_MANUAL_REVIEW',
+410-          requestedByUserId: userId,
+411-        },
+412-      });
+413-
+414-      await tx.website.update({
+415-        where: { id: website.id },
+416-        data: {
+417-          verificationStatus: 'PENDING',
+418:          latestVerificationId: verification.id,
+419-        },
+420-      });
+421-
+422-      return sendResponse('Manual review request submitted successfully', {
+423-        websiteId: website.id,
+424-        websiteVerificationId: verification.id,
+425-      });
+426-    });
+
+=== S3 SERVICE CAPABILITIES ===
+src/common/upload-file/aws-s3.service.ts-8-import {
+src/common/upload-file/aws-s3.service.ts-9-  BadRequestException,
+src/common/upload-file/aws-s3.service.ts-10-  Injectable,
+src/common/upload-file/aws-s3.service.ts-11-  InternalServerErrorException,
+src/common/upload-file/aws-s3.service.ts-12-} from '@nestjs/common';
+src/common/upload-file/aws-s3.service.ts-13-import { ConfigService } from '@nestjs/config';
+src/common/upload-file/aws-s3.service.ts-14-import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
+src/common/upload-file/aws-s3.service.ts-15-
+src/common/upload-file/aws-s3.service.ts-16-type UploadedS3File = {
+src/common/upload-file/aws-s3.service.ts-17-  url: string;
+src/common/upload-file/aws-s3.service.ts:18:  key: string;
+src/common/upload-file/aws-s3.service.ts-19-  downloadUrl: string;
+src/common/upload-file/aws-s3.service.ts-20-};
+src/common/upload-file/aws-s3.service.ts-21-
+src/common/upload-file/aws-s3.service.ts-22-type PresignedUploadOptions = {
+src/common/upload-file/aws-s3.service.ts-23-  expiresIn?: number;
+src/common/upload-file/aws-s3.service.ts-24-  folder?: string;
+src/common/upload-file/aws-s3.service.ts-25-};
+src/common/upload-file/aws-s3.service.ts-26-
+src/common/upload-file/aws-s3.service.ts-27-@Injectable()
+src/common/upload-file/aws-s3.service.ts:28:export class AwsS3Service {
+src/common/upload-file/aws-s3.service.ts-29-  private readonly bucket: string;
+src/common/upload-file/aws-s3.service.ts-30-  private readonly region: string;
+src/common/upload-file/aws-s3.service.ts-31-  private readonly s3Client: S3Client;
+src/common/upload-file/aws-s3.service.ts-32-  private readonly signedUrlExpirySeconds: number;
+src/common/upload-file/aws-s3.service.ts-33-  private static readonly DEFAULT_UPLOAD_EXPIRY = 60 * 15;
+src/common/upload-file/aws-s3.service.ts-34-  private static readonly DEFAULT_DOWNLOAD_EXPIRY = 60 * 60 * 24;
+src/common/upload-file/aws-s3.service.ts-35-  private static readonly ALLOWED_UPLOAD_FOLDERS = new Set([
+src/common/upload-file/aws-s3.service.ts-36-    'auth',
+src/common/upload-file/aws-s3.service.ts-37-    'user',
+src/common/upload-file/aws-s3.service.ts-38-    'messaging',
+--
+src/common/upload-file/aws-s3.service.ts-90-    const normalized = folder
+src/common/upload-file/aws-s3.service.ts-91-      .trim()
+src/common/upload-file/aws-s3.service.ts-92-      .replace(/[^a-zA-Z0-9/_-]/g, '')
+src/common/upload-file/aws-s3.service.ts-93-      .replace(/^\/+/, '')
+src/common/upload-file/aws-s3.service.ts-94-      .replace(/\/+/g, '/')
+src/common/upload-file/aws-s3.service.ts-95-      .replace(/\/+$/g, '');
+src/common/upload-file/aws-s3.service.ts-96-
+src/common/upload-file/aws-s3.service.ts-97-    const cleaned = normalized.replace(/\/+$/g, '').replace(/\/+/g, '/');
+src/common/upload-file/aws-s3.service.ts-98-
+src/common/upload-file/aws-s3.service.ts-99-    if (!AwsS3Service.ALLOWED_UPLOAD_FOLDERS.has(cleaned)) {
+src/common/upload-file/aws-s3.service.ts:100:      throw new BadRequestException('Unsupported upload folder');
+src/common/upload-file/aws-s3.service.ts-101-    }
+src/common/upload-file/aws-s3.service.ts-102-
+src/common/upload-file/aws-s3.service.ts-103-    return cleaned;
+src/common/upload-file/aws-s3.service.ts-104-  }
+src/common/upload-file/aws-s3.service.ts-105-
+src/common/upload-file/aws-s3.service.ts-106-  private resolveS3Key(value: string): string {
+src/common/upload-file/aws-s3.service.ts-107-    const trimmedValue = value?.trim();
+src/common/upload-file/aws-s3.service.ts-108-    if (!trimmedValue) {
+src/common/upload-file/aws-s3.service.ts:109:      throw new BadRequestException('key is required');
+src/common/upload-file/aws-s3.service.ts-110-    }
+src/common/upload-file/aws-s3.service.ts-111-
+src/common/upload-file/aws-s3.service.ts-112-    const extractedKey = this.extractFileKeyFromUrl(trimmedValue);
+src/common/upload-file/aws-s3.service.ts-113-    if (!extractedKey) {
+src/common/upload-file/aws-s3.service.ts:114:      throw new BadRequestException('Unable to resolve S3 object key');
+src/common/upload-file/aws-s3.service.ts-115-    }
+src/common/upload-file/aws-s3.service.ts-116-
+src/common/upload-file/aws-s3.service.ts-117-    return extractedKey;
+src/common/upload-file/aws-s3.service.ts-118-  }
+src/common/upload-file/aws-s3.service.ts-119-
+src/common/upload-file/aws-s3.service.ts-120-  private isBucketVirtualHostedUrl(hostname: string): boolean {
+src/common/upload-file/aws-s3.service.ts-121-    return [
+src/common/upload-file/aws-s3.service.ts-122-      `${this.bucket}.s3.${this.region}.amazonaws.com`,
+src/common/upload-file/aws-s3.service.ts-123-      `${this.bucket}.s3.amazonaws.com`,
+src/common/upload-file/aws-s3.service.ts-124-    ].includes(hostname);
+--
+src/common/upload-file/aws-s3.service.ts-131-        hostname,
+src/common/upload-file/aws-s3.service.ts-132-      ) && pathname.startsWith(bucketPrefix)
+src/common/upload-file/aws-s3.service.ts-133-    );
+src/common/upload-file/aws-s3.service.ts-134-  }
+src/common/upload-file/aws-s3.service.ts-135-
+src/common/upload-file/aws-s3.service.ts-136-  async createPresignedUploadUrl(
+src/common/upload-file/aws-s3.service.ts-137-    fileName: string,
+src/common/upload-file/aws-s3.service.ts-138-    contentType: string,
+src/common/upload-file/aws-s3.service.ts-139-    options: PresignedUploadOptions = {},
+src/common/upload-file/aws-s3.service.ts-140-  ): Promise<{
+src/common/upload-file/aws-s3.service.ts:141:    key: string;
+src/common/upload-file/aws-s3.service.ts-142-    fileKey: string;
+src/common/upload-file/aws-s3.service.ts:143:    uploadUrl: string;
+src/common/upload-file/aws-s3.service.ts-144-    fileUrl: string;
+src/common/upload-file/aws-s3.service.ts-145-    downloadUrl: string;
+src/common/upload-file/aws-s3.service.ts-146-    expiresIn: number;
+src/common/upload-file/aws-s3.service.ts-147-  }> {
+src/common/upload-file/aws-s3.service.ts-148-    if (!fileName?.trim()) {
+src/common/upload-file/aws-s3.service.ts-149-      throw new BadRequestException('fileName is required');
+src/common/upload-file/aws-s3.service.ts-150-    }
+src/common/upload-file/aws-s3.service.ts-151-
+src/common/upload-file/aws-s3.service.ts-152-    if (!contentType?.trim()) {
+src/common/upload-file/aws-s3.service.ts-153-      throw new BadRequestException('contentType is required');
+src/common/upload-file/aws-s3.service.ts-154-    }
+src/common/upload-file/aws-s3.service.ts-155-
+src/common/upload-file/aws-s3.service.ts-156-    const expiresIn = options.expiresIn ?? AwsS3Service.DEFAULT_UPLOAD_EXPIRY;
+src/common/upload-file/aws-s3.service.ts-157-    const folder = this.normalizeFolder(options.folder ?? 'messaging');
+src/common/upload-file/aws-s3.service.ts-158-    const safeName = this.sanitizeFileName(fileName);
+src/common/upload-file/aws-s3.service.ts:159:    const key = `${folder}/${Date.now()}-${randomUUID()}-${safeName}`;
+src/common/upload-file/aws-s3.service.ts-160-
+src/common/upload-file/aws-s3.service.ts-161-    try {
+src/common/upload-file/aws-s3.service.ts-162-      const command = new PutObjectCommand({
+src/common/upload-file/aws-s3.service.ts-163-        Bucket: this.bucket,
+src/common/upload-file/aws-s3.service.ts:164:        Key: key,
+src/common/upload-file/aws-s3.service.ts-165-        ContentType: contentType,
+src/common/upload-file/aws-s3.service.ts-166-      });
+src/common/upload-file/aws-s3.service.ts-167-
+src/common/upload-file/aws-s3.service.ts:168:      const uploadUrl = await getSignedUrl(this.s3Client, command, {
+src/common/upload-file/aws-s3.service.ts-169-        expiresIn,
+src/common/upload-file/aws-s3.service.ts-170-      });
+src/common/upload-file/aws-s3.service.ts:171:      const downloadUrl = await this.getDownloadUrl(key).then(
+src/common/upload-file/aws-s3.service.ts-172-        (result) => result.downloadUrl,
+src/common/upload-file/aws-s3.service.ts-173-      );
+src/common/upload-file/aws-s3.service.ts-174-
+src/common/upload-file/aws-s3.service.ts-175-      return {
+src/common/upload-file/aws-s3.service.ts:176:        key,
+src/common/upload-file/aws-s3.service.ts:177:        fileKey: key,
+src/common/upload-file/aws-s3.service.ts:178:        uploadUrl,
+src/common/upload-file/aws-s3.service.ts-179-        fileUrl: downloadUrl,
+src/common/upload-file/aws-s3.service.ts-180-        downloadUrl,
+src/common/upload-file/aws-s3.service.ts-181-        expiresIn,
+src/common/upload-file/aws-s3.service.ts-182-      };
+src/common/upload-file/aws-s3.service.ts-183-    } catch (error) {
+src/common/upload-file/aws-s3.service.ts-184-      throw new InternalServerErrorException(
+src/common/upload-file/aws-s3.service.ts-185-        `S3 presign failed: ${error instanceof Error ? error.message : 'Unknown error'}`,
+src/common/upload-file/aws-s3.service.ts-186-      );
+src/common/upload-file/aws-s3.service.ts-187-    }
+src/common/upload-file/aws-s3.service.ts-188-  }
+src/common/upload-file/aws-s3.service.ts-189-
+src/common/upload-file/aws-s3.service.ts:190:  async uploadFileToS3(
+src/common/upload-file/aws-s3.service.ts-191-    file: Express.Multer.File,
+src/common/upload-file/aws-s3.service.ts-192-    folder = 'messaging',
+src/common/upload-file/aws-s3.service.ts-193-  ): Promise<UploadedS3File> {
+src/common/upload-file/aws-s3.service.ts-194-    if (!file?.buffer) {
+src/common/upload-file/aws-s3.service.ts-195-      throw new BadRequestException('File is required');
+src/common/upload-file/aws-s3.service.ts-196-    }
+src/common/upload-file/aws-s3.service.ts-197-
+src/common/upload-file/aws-s3.service.ts-198-    const safeName = this.sanitizeFileName(file.originalname);
+src/common/upload-file/aws-s3.service.ts:199:    const key = `${this.normalizeFolder(folder)}/${Date.now()}-${randomUUID()}-${safeName}`;
+src/common/upload-file/aws-s3.service.ts-200-
+src/common/upload-file/aws-s3.service.ts-201-    try {
+src/common/upload-file/aws-s3.service.ts-202-      await this.s3Client.send(
+src/common/upload-file/aws-s3.service.ts-203-        new PutObjectCommand({
+src/common/upload-file/aws-s3.service.ts-204-          Bucket: this.bucket,
+src/common/upload-file/aws-s3.service.ts:205:          Key: key,
+src/common/upload-file/aws-s3.service.ts-206-          Body: file.buffer,
+src/common/upload-file/aws-s3.service.ts-207-          ContentType: file.mimetype,
+src/common/upload-file/aws-s3.service.ts-208-        }),
+src/common/upload-file/aws-s3.service.ts-209-      );
+src/common/upload-file/aws-s3.service.ts-210-    } catch (error) {
+src/common/upload-file/aws-s3.service.ts-211-      throw new InternalServerErrorException(
+src/common/upload-file/aws-s3.service.ts:212:        `S3 upload failed: ${error instanceof Error ? error.message : 'Unknown error'}`,
+src/common/upload-file/aws-s3.service.ts-213-      );
+src/common/upload-file/aws-s3.service.ts-214-    }
+src/common/upload-file/aws-s3.service.ts-215-
+src/common/upload-file/aws-s3.service.ts:216:    const downloadUrl = await this.getDownloadUrl(key).then(
+src/common/upload-file/aws-s3.service.ts-217-      (result) => result.downloadUrl,
+src/common/upload-file/aws-s3.service.ts-218-    );
+src/common/upload-file/aws-s3.service.ts-219-
+src/common/upload-file/aws-s3.service.ts-220-    return {
+src/common/upload-file/aws-s3.service.ts:221:      key,
+src/common/upload-file/aws-s3.service.ts-222-      url: downloadUrl,
+src/common/upload-file/aws-s3.service.ts-223-      downloadUrl,
+src/common/upload-file/aws-s3.service.ts-224-    };
+src/common/upload-file/aws-s3.service.ts-225-  }
+src/common/upload-file/aws-s3.service.ts-226-
+src/common/upload-file/aws-s3.service.ts:227:  async deleteFileFromS3(fileKey: string): Promise<void> {
+src/common/upload-file/aws-s3.service.ts:228:    const key = fileKey?.trim() ? this.resolveS3Key(fileKey) : null;
+src/common/upload-file/aws-s3.service.ts:229:    if (!key) {
+src/common/upload-file/aws-s3.service.ts-230-      return;
+src/common/upload-file/aws-s3.service.ts-231-    }
+src/common/upload-file/aws-s3.service.ts-232-
+src/common/upload-file/aws-s3.service.ts-233-    try {
+src/common/upload-file/aws-s3.service.ts-234-      await this.s3Client.send(
+src/common/upload-file/aws-s3.service.ts-235-        new DeleteObjectCommand({
+src/common/upload-file/aws-s3.service.ts-236-          Bucket: this.bucket,
+src/common/upload-file/aws-s3.service.ts:237:          Key: key,
+src/common/upload-file/aws-s3.service.ts-238-        }),
+src/common/upload-file/aws-s3.service.ts-239-      );
+src/common/upload-file/aws-s3.service.ts-240-    } catch (error) {
+src/common/upload-file/aws-s3.service.ts-241-      throw new InternalServerErrorException(
+src/common/upload-file/aws-s3.service.ts:242:        `S3 delete failed: ${error instanceof Error ? error.message : 'Unknown error'}`,
+src/common/upload-file/aws-s3.service.ts-243-      );
+src/common/upload-file/aws-s3.service.ts-244-    }
+src/common/upload-file/aws-s3.service.ts-245-  }
+src/common/upload-file/aws-s3.service.ts-246-
+src/common/upload-file/aws-s3.service.ts-247-  extractFileKeyFromUrl(fileUrl: string): string | null {
+src/common/upload-file/aws-s3.service.ts-248-    if (!fileUrl?.trim()) {
+src/common/upload-file/aws-s3.service.ts-249-      return null;
+src/common/upload-file/aws-s3.service.ts-250-    }
+src/common/upload-file/aws-s3.service.ts-251-
+src/common/upload-file/aws-s3.service.ts-252-    const trimmedValue = fileUrl.trim();
+--
+src/common/upload-file/aws-s3.service.ts-256-    }
+src/common/upload-file/aws-s3.service.ts-257-
+src/common/upload-file/aws-s3.service.ts-258-    try {
+src/common/upload-file/aws-s3.service.ts-259-      const parsedUrl = new URL(trimmedValue);
+src/common/upload-file/aws-s3.service.ts-260-      const hostname = parsedUrl.hostname.toLowerCase();
+src/common/upload-file/aws-s3.service.ts-261-      const pathname = parsedUrl.pathname.startsWith('/')
+src/common/upload-file/aws-s3.service.ts-262-        ? parsedUrl.pathname
+src/common/upload-file/aws-s3.service.ts-263-        : `/${parsedUrl.pathname}`;
+src/common/upload-file/aws-s3.service.ts-264-
+src/common/upload-file/aws-s3.service.ts-265-      if (this.isBucketVirtualHostedUrl(hostname)) {
+src/common/upload-file/aws-s3.service.ts:266:        const key = pathname.slice(1);
+src/common/upload-file/aws-s3.service.ts:267:        return key ? decodeURIComponent(key) : null;
+src/common/upload-file/aws-s3.service.ts-268-      }
+src/common/upload-file/aws-s3.service.ts-269-
+src/common/upload-file/aws-s3.service.ts-270-      if (this.isBucketPathStyleUrl(hostname, pathname)) {
+src/common/upload-file/aws-s3.service.ts:271:        const key = pathname.slice(this.bucket.length + 2);
+src/common/upload-file/aws-s3.service.ts:272:        return key ? decodeURIComponent(key) : null;
+src/common/upload-file/aws-s3.service.ts-273-      }
+src/common/upload-file/aws-s3.service.ts-274-
+src/common/upload-file/aws-s3.service.ts-275-      return null;
+src/common/upload-file/aws-s3.service.ts-276-    } catch {
+src/common/upload-file/aws-s3.service.ts-277-      return null;
+src/common/upload-file/aws-s3.service.ts-278-    }
+src/common/upload-file/aws-s3.service.ts-279-  }
+src/common/upload-file/aws-s3.service.ts-280-
+src/common/upload-file/aws-s3.service.ts:281:  async getDownloadUrl(
+src/common/upload-file/aws-s3.service.ts:282:    keyOrUrl: string,
+src/common/upload-file/aws-s3.service.ts-283-    options: { expiresIn?: number } = {},
+src/common/upload-file/aws-s3.service.ts:284:  ): Promise<{ key: string; downloadUrl: string }> {
+src/common/upload-file/aws-s3.service.ts:285:    const key = this.resolveS3Key(keyOrUrl);
+src/common/upload-file/aws-s3.service.ts-286-    const expiresIn = options.expiresIn ?? this.signedUrlExpirySeconds;
+src/common/upload-file/aws-s3.service.ts-287-
+src/common/upload-file/aws-s3.service.ts-288-    try {
+src/common/upload-file/aws-s3.service.ts-289-      const command = new GetObjectCommand({
+src/common/upload-file/aws-s3.service.ts-290-        Bucket: this.bucket,
+src/common/upload-file/aws-s3.service.ts:291:        Key: key,
+src/common/upload-file/aws-s3.service.ts-292-      });
+src/common/upload-file/aws-s3.service.ts-293-
+src/common/upload-file/aws-s3.service.ts-294-      const downloadUrl = await getSignedUrl(this.s3Client, command, {
+src/common/upload-file/aws-s3.service.ts-295-        expiresIn,
+src/common/upload-file/aws-s3.service.ts-296-      });
+src/common/upload-file/aws-s3.service.ts-297-
+src/common/upload-file/aws-s3.service.ts:298:      return { key, downloadUrl };
+src/common/upload-file/aws-s3.service.ts-299-    } catch (error) {
+src/common/upload-file/aws-s3.service.ts-300-      console.error(
+src/common/upload-file/aws-s3.service.ts-301-        `Failed to generate download URL: ${error instanceof Error ? error.message : JSON.stringify(error)}`,
+src/common/upload-file/aws-s3.service.ts-302-      );
+src/common/upload-file/aws-s3.service.ts-303-      throw new InternalServerErrorException('Failed to generate download URL');
+src/common/upload-file/aws-s3.service.ts-304-    }
+src/common/upload-file/aws-s3.service.ts-305-  }
+src/common/upload-file/aws-s3.service.ts-306-
+src/common/upload-file/aws-s3.service.ts-307-  async resolveFileUrl(
+src/common/upload-file/aws-s3.service.ts:308:    keyOrUrl?: string | null,
+src/common/upload-file/aws-s3.service.ts-309-    options: { expiresIn?: number } = {},
+src/common/upload-file/aws-s3.service.ts-310-  ): Promise<string | null> {
+src/common/upload-file/aws-s3.service.ts:311:    const trimmedValue = keyOrUrl?.trim();
+src/common/upload-file/aws-s3.service.ts-312-    if (!trimmedValue) {
+src/common/upload-file/aws-s3.service.ts-313-      return null;
+src/common/upload-file/aws-s3.service.ts-314-    }
+src/common/upload-file/aws-s3.service.ts-315-
+src/common/upload-file/aws-s3.service.ts:316:    const key = this.extractFileKeyFromUrl(trimmedValue);
+src/common/upload-file/aws-s3.service.ts:317:    if (!key) {
+src/common/upload-file/aws-s3.service.ts-318-      return /^https?:\/\//i.test(trimmedValue) ? trimmedValue : null;
+src/common/upload-file/aws-s3.service.ts-319-    }
+src/common/upload-file/aws-s3.service.ts-320-
+src/common/upload-file/aws-s3.service.ts-321-    try {
+src/common/upload-file/aws-s3.service.ts:322:      return (await this.getDownloadUrl(key, options)).downloadUrl;
+src/common/upload-file/aws-s3.service.ts-323-    } catch {
+src/common/upload-file/aws-s3.service.ts-324-      if (/^https?:\/\//i.test(trimmedValue)) {
+src/common/upload-file/aws-s3.service.ts-325-        return trimmedValue;
+src/common/upload-file/aws-s3.service.ts-326-      }
+src/common/upload-file/aws-s3.service.ts-327-
+src/common/upload-file/aws-s3.service.ts-328-      throw new InternalServerErrorException('Failed to resolve file URL');
+src/common/upload-file/aws-s3.service.ts-329-    }
+src/common/upload-file/aws-s3.service.ts-330-  }
+src/common/upload-file/aws-s3.service.ts-331-
+src/common/upload-file/aws-s3.service.ts-332-  async resolveFileUrls(
+--
+src/common/upload-file/aws-s3.service.ts-8-import {
+src/common/upload-file/aws-s3.service.ts-9-  BadRequestException,
+src/common/upload-file/aws-s3.service.ts-10-  Injectable,
+src/common/upload-file/aws-s3.service.ts-11-  InternalServerErrorException,
+src/common/upload-file/aws-s3.service.ts-12-} from '@nestjs/common';
+src/common/upload-file/aws-s3.service.ts-13-import { ConfigService } from '@nestjs/config';
+src/common/upload-file/aws-s3.service.ts-14-import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
+src/common/upload-file/aws-s3.service.ts-15-
+src/common/upload-file/aws-s3.service.ts-16-type UploadedS3File = {
+src/common/upload-file/aws-s3.service.ts-17-  url: string;
+src/common/upload-file/aws-s3.service.ts:18:  key: string;
+src/common/upload-file/aws-s3.service.ts-19-  downloadUrl: string;
+src/common/upload-file/aws-s3.service.ts-20-};
+src/common/upload-file/aws-s3.service.ts-21-
+src/common/upload-file/aws-s3.service.ts-22-type PresignedUploadOptions = {
+src/common/upload-file/aws-s3.service.ts-23-  expiresIn?: number;
+src/common/upload-file/aws-s3.service.ts-24-  folder?: string;
+src/common/upload-file/aws-s3.service.ts-25-};
+src/common/upload-file/aws-s3.service.ts-26-
+src/common/upload-file/aws-s3.service.ts-27-@Injectable()
+src/common/upload-file/aws-s3.service.ts:28:export class AwsS3Service {
+src/common/upload-file/aws-s3.service.ts-29-  private readonly bucket: string;
+src/common/upload-file/aws-s3.service.ts-30-  private readonly region: string;
+src/common/upload-file/aws-s3.service.ts-31-  private readonly s3Client: S3Client;
+src/common/upload-file/aws-s3.service.ts-32-  private readonly signedUrlExpirySeconds: number;
+src/common/upload-file/aws-s3.service.ts-33-  private static readonly DEFAULT_UPLOAD_EXPIRY = 60 * 15;
+src/common/upload-file/aws-s3.service.ts-34-  private static readonly DEFAULT_DOWNLOAD_EXPIRY = 60 * 60 * 24;
+src/common/upload-file/aws-s3.service.ts-35-  private static readonly ALLOWED_UPLOAD_FOLDERS = new Set([
+src/common/upload-file/aws-s3.service.ts-36-    'auth',
+src/common/upload-file/aws-s3.service.ts-37-    'user',
+src/common/upload-file/aws-s3.service.ts-38-    'messaging',
+--
+src/common/upload-file/aws-s3.service.ts-90-    const normalized = folder
+src/common/upload-file/aws-s3.service.ts-91-      .trim()
+src/common/upload-file/aws-s3.service.ts-92-      .replace(/[^a-zA-Z0-9/_-]/g, '')
+src/common/upload-file/aws-s3.service.ts-93-      .replace(/^\/+/, '')
+src/common/upload-file/aws-s3.service.ts-94-      .replace(/\/+/g, '/')
+src/common/upload-file/aws-s3.service.ts-95-      .replace(/\/+$/g, '');
+src/common/upload-file/aws-s3.service.ts-96-
+src/common/upload-file/aws-s3.service.ts-97-    const cleaned = normalized.replace(/\/+$/g, '').replace(/\/+/g, '/');
+src/common/upload-file/aws-s3.service.ts-98-
+src/common/upload-file/aws-s3.service.ts-99-    if (!AwsS3Service.ALLOWED_UPLOAD_FOLDERS.has(cleaned)) {
+src/common/upload-file/aws-s3.service.ts:100:      throw new BadRequestException('Unsupported upload folder');
+src/common/upload-file/aws-s3.service.ts-101-    }
+src/common/upload-file/aws-s3.service.ts-102-
+src/common/upload-file/aws-s3.service.ts-103-    return cleaned;
+src/common/upload-file/aws-s3.service.ts-104-  }
+src/common/upload-file/aws-s3.service.ts-105-
+src/common/upload-file/aws-s3.service.ts-106-  private resolveS3Key(value: string): string {
+src/common/upload-file/aws-s3.service.ts-107-    const trimmedValue = value?.trim();
+src/common/upload-file/aws-s3.service.ts-108-    if (!trimmedValue) {
+src/common/upload-file/aws-s3.service.ts:109:      throw new BadRequestException('key is required');
+src/common/upload-file/aws-s3.service.ts-110-    }
+src/common/upload-file/aws-s3.service.ts-111-
+src/common/upload-file/aws-s3.service.ts-112-    const extractedKey = this.extractFileKeyFromUrl(trimmedValue);
+src/common/upload-file/aws-s3.service.ts-113-    if (!extractedKey) {
+src/common/upload-file/aws-s3.service.ts:114:      throw new BadRequestException('Unable to resolve S3 object key');
+src/common/upload-file/aws-s3.service.ts-115-    }
+src/common/upload-file/aws-s3.service.ts-116-
+src/common/upload-file/aws-s3.service.ts-117-    return extractedKey;
+src/common/upload-file/aws-s3.service.ts-118-  }
+src/common/upload-file/aws-s3.service.ts-119-
+src/common/upload-file/aws-s3.service.ts-120-  private isBucketVirtualHostedUrl(hostname: string): boolean {
+src/common/upload-file/aws-s3.service.ts-121-    return [
+src/common/upload-file/aws-s3.service.ts-122-      `${this.bucket}.s3.${this.region}.amazonaws.com`,
+src/common/upload-file/aws-s3.service.ts-123-      `${this.bucket}.s3.amazonaws.com`,
+src/common/upload-file/aws-s3.service.ts-124-    ].includes(hostname);
+--
+src/common/upload-file/aws-s3.service.ts-131-        hostname,
+src/common/upload-file/aws-s3.service.ts-132-      ) && pathname.startsWith(bucketPrefix)
+src/common/upload-file/aws-s3.service.ts-133-    );
+src/common/upload-file/aws-s3.service.ts-134-  }
+src/common/upload-file/aws-s3.service.ts-135-
+src/common/upload-file/aws-s3.service.ts-136-  async createPresignedUploadUrl(
+src/common/upload-file/aws-s3.service.ts-137-    fileName: string,
+src/common/upload-file/aws-s3.service.ts-138-    contentType: string,
+src/common/upload-file/aws-s3.service.ts-139-    options: PresignedUploadOptions = {},
+src/common/upload-file/aws-s3.service.ts-140-  ): Promise<{
+src/common/upload-file/aws-s3.service.ts:141:    key: string;
+src/common/upload-file/aws-s3.service.ts-142-    fileKey: string;
+src/common/upload-file/aws-s3.service.ts:143:    uploadUrl: string;
+src/common/upload-file/aws-s3.service.ts-144-    fileUrl: string;
+src/common/upload-file/aws-s3.service.ts-145-    downloadUrl: string;
+src/common/upload-file/aws-s3.service.ts-146-    expiresIn: number;
+src/common/upload-file/aws-s3.service.ts-147-  }> {
+src/common/upload-file/aws-s3.service.ts-148-    if (!fileName?.trim()) {
+src/common/upload-file/aws-s3.service.ts-149-      throw new BadRequestException('fileName is required');
+src/common/upload-file/aws-s3.service.ts-150-    }
+src/common/upload-file/aws-s3.service.ts-151-
+src/common/upload-file/aws-s3.service.ts-152-    if (!contentType?.trim()) {
+src/common/upload-file/aws-s3.service.ts-153-      throw new BadRequestException('contentType is required');
+src/common/upload-file/aws-s3.service.ts-154-    }
+src/common/upload-file/aws-s3.service.ts-155-
+src/common/upload-file/aws-s3.service.ts-156-    const expiresIn = options.expiresIn ?? AwsS3Service.DEFAULT_UPLOAD_EXPIRY;
+src/common/upload-file/aws-s3.service.ts-157-    const folder = this.normalizeFolder(options.folder ?? 'messaging');
+src/common/upload-file/aws-s3.service.ts-158-    const safeName = this.sanitizeFileName(fileName);
+src/common/upload-file/aws-s3.service.ts:159:    const key = `${folder}/${Date.now()}-${randomUUID()}-${safeName}`;
+src/common/upload-file/aws-s3.service.ts-160-
+src/common/upload-file/aws-s3.service.ts-161-    try {
+src/common/upload-file/aws-s3.service.ts-162-      const command = new PutObjectCommand({
+src/common/upload-file/aws-s3.service.ts-163-        Bucket: this.bucket,
+src/common/upload-file/aws-s3.service.ts:164:        Key: key,
+src/common/upload-file/aws-s3.service.ts-165-        ContentType: contentType,
+src/common/upload-file/aws-s3.service.ts-166-      });
+src/common/upload-file/aws-s3.service.ts-167-
+src/common/upload-file/aws-s3.service.ts:168:      const uploadUrl = await getSignedUrl(this.s3Client, command, {
+src/common/upload-file/aws-s3.service.ts-169-        expiresIn,
+src/common/upload-file/aws-s3.service.ts-170-      });
+src/common/upload-file/aws-s3.service.ts:171:      const downloadUrl = await this.getDownloadUrl(key).then(
+src/common/upload-file/aws-s3.service.ts-172-        (result) => result.downloadUrl,
+src/common/upload-file/aws-s3.service.ts-173-      );
+src/common/upload-file/aws-s3.service.ts-174-
+src/common/upload-file/aws-s3.service.ts-175-      return {
+src/common/upload-file/aws-s3.service.ts:176:        key,
+src/common/upload-file/aws-s3.service.ts:177:        fileKey: key,
+src/common/upload-file/aws-s3.service.ts:178:        uploadUrl,
+src/common/upload-file/aws-s3.service.ts-179-        fileUrl: downloadUrl,
+src/common/upload-file/aws-s3.service.ts-180-        downloadUrl,
+src/common/upload-file/aws-s3.service.ts-181-        expiresIn,
+src/common/upload-file/aws-s3.service.ts-182-      };
+src/common/upload-file/aws-s3.service.ts-183-    } catch (error) {
+src/common/upload-file/aws-s3.service.ts-184-      throw new InternalServerErrorException(
+src/common/upload-file/aws-s3.service.ts-185-        `S3 presign failed: ${error instanceof Error ? error.message : 'Unknown error'}`,
+src/common/upload-file/aws-s3.service.ts-186-      );
+src/common/upload-file/aws-s3.service.ts-187-    }
+src/common/upload-file/aws-s3.service.ts-188-  }
+src/common/upload-file/aws-s3.service.ts-189-
+src/common/upload-file/aws-s3.service.ts:190:  async uploadFileToS3(
+src/common/upload-file/aws-s3.service.ts-191-    file: Express.Multer.File,
+src/common/upload-file/aws-s3.service.ts-192-    folder = 'messaging',
+src/common/upload-file/aws-s3.service.ts-193-  ): Promise<UploadedS3File> {
+src/common/upload-file/aws-s3.service.ts-194-    if (!file?.buffer) {
+src/common/upload-file/aws-s3.service.ts-195-      throw new BadRequestException('File is required');
+src/common/upload-file/aws-s3.service.ts-196-    }
+src/common/upload-file/aws-s3.service.ts-197-
+src/common/upload-file/aws-s3.service.ts-198-    const safeName = this.sanitizeFileName(file.originalname);
+src/common/upload-file/aws-s3.service.ts:199:    const key = `${this.normalizeFolder(folder)}/${Date.now()}-${randomUUID()}-${safeName}`;
+src/common/upload-file/aws-s3.service.ts-200-
+src/common/upload-file/aws-s3.service.ts-201-    try {
+src/common/upload-file/aws-s3.service.ts-202-      await this.s3Client.send(
+src/common/upload-file/aws-s3.service.ts-203-        new PutObjectCommand({
+src/common/upload-file/aws-s3.service.ts-204-          Bucket: this.bucket,
+src/common/upload-file/aws-s3.service.ts:205:          Key: key,
+src/common/upload-file/aws-s3.service.ts-206-          Body: file.buffer,
+src/common/upload-file/aws-s3.service.ts-207-          ContentType: file.mimetype,
+src/common/upload-file/aws-s3.service.ts-208-        }),
+src/common/upload-file/aws-s3.service.ts-209-      );
+src/common/upload-file/aws-s3.service.ts-210-    } catch (error) {
+src/common/upload-file/aws-s3.service.ts-211-      throw new InternalServerErrorException(
+src/common/upload-file/aws-s3.service.ts:212:        `S3 upload failed: ${error instanceof Error ? error.message : 'Unknown error'}`,
+src/common/upload-file/aws-s3.service.ts-213-      );
+src/common/upload-file/aws-s3.service.ts-214-    }
+src/common/upload-file/aws-s3.service.ts-215-
+src/common/upload-file/aws-s3.service.ts:216:    const downloadUrl = await this.getDownloadUrl(key).then(
+src/common/upload-file/aws-s3.service.ts-217-      (result) => result.downloadUrl,
+src/common/upload-file/aws-s3.service.ts-218-    );
+src/common/upload-file/aws-s3.service.ts-219-
+src/common/upload-file/aws-s3.service.ts-220-    return {
+src/common/upload-file/aws-s3.service.ts:221:      key,
+src/common/upload-file/aws-s3.service.ts-222-      url: downloadUrl,
+src/common/upload-file/aws-s3.service.ts-223-      downloadUrl,
+src/common/upload-file/aws-s3.service.ts-224-    };
+src/common/upload-file/aws-s3.service.ts-225-  }
+src/common/upload-file/aws-s3.service.ts-226-
+src/common/upload-file/aws-s3.service.ts:227:  async deleteFileFromS3(fileKey: string): Promise<void> {
+src/common/upload-file/aws-s3.service.ts:228:    const key = fileKey?.trim() ? this.resolveS3Key(fileKey) : null;
+src/common/upload-file/aws-s3.service.ts:229:    if (!key) {
+src/common/upload-file/aws-s3.service.ts-230-      return;
+src/common/upload-file/aws-s3.service.ts-231-    }
+src/common/upload-file/aws-s3.service.ts-232-
+src/common/upload-file/aws-s3.service.ts-233-    try {
+src/common/upload-file/aws-s3.service.ts-234-      await this.s3Client.send(
+src/common/upload-file/aws-s3.service.ts-235-        new DeleteObjectCommand({
+src/common/upload-file/aws-s3.service.ts-236-          Bucket: this.bucket,
+src/common/upload-file/aws-s3.service.ts:237:          Key: key,
+src/common/upload-file/aws-s3.service.ts-238-        }),
+src/common/upload-file/aws-s3.service.ts-239-      );
+src/common/upload-file/aws-s3.service.ts-240-    } catch (error) {
+src/common/upload-file/aws-s3.service.ts-241-      throw new InternalServerErrorException(
+src/common/upload-file/aws-s3.service.ts:242:        `S3 delete failed: ${error instanceof Error ? error.message : 'Unknown error'}`,
+src/common/upload-file/aws-s3.service.ts-243-      );
+src/common/upload-file/aws-s3.service.ts-244-    }
+src/common/upload-file/aws-s3.service.ts-245-  }
+src/common/upload-file/aws-s3.service.ts-246-
+src/common/upload-file/aws-s3.service.ts-247-  extractFileKeyFromUrl(fileUrl: string): string | null {
+src/common/upload-file/aws-s3.service.ts-248-    if (!fileUrl?.trim()) {
+src/common/upload-file/aws-s3.service.ts-249-      return null;
+src/common/upload-file/aws-s3.service.ts-250-    }
+src/common/upload-file/aws-s3.service.ts-251-
+src/common/upload-file/aws-s3.service.ts-252-    const trimmedValue = fileUrl.trim();
+--
+src/common/upload-file/aws-s3.service.ts-256-    }
+src/common/upload-file/aws-s3.service.ts-257-
+src/common/upload-file/aws-s3.service.ts-258-    try {
+src/common/upload-file/aws-s3.service.ts-259-      const parsedUrl = new URL(trimmedValue);
+src/common/upload-file/aws-s3.service.ts-260-      const hostname = parsedUrl.hostname.toLowerCase();
+src/common/upload-file/aws-s3.service.ts-261-      const pathname = parsedUrl.pathname.startsWith('/')
+src/common/upload-file/aws-s3.service.ts-262-        ? parsedUrl.pathname
+src/common/upload-file/aws-s3.service.ts-263-        : `/${parsedUrl.pathname}`;
+src/common/upload-file/aws-s3.service.ts-264-
+src/common/upload-file/aws-s3.service.ts-265-      if (this.isBucketVirtualHostedUrl(hostname)) {
+src/common/upload-file/aws-s3.service.ts:266:        const key = pathname.slice(1);
+src/common/upload-file/aws-s3.service.ts:267:        return key ? decodeURIComponent(key) : null;
+src/common/upload-file/aws-s3.service.ts-268-      }
+src/common/upload-file/aws-s3.service.ts-269-
+src/common/upload-file/aws-s3.service.ts-270-      if (this.isBucketPathStyleUrl(hostname, pathname)) {
+src/common/upload-file/aws-s3.service.ts:271:        const key = pathname.slice(this.bucket.length + 2);
+src/common/upload-file/aws-s3.service.ts:272:        return key ? decodeURIComponent(key) : null;
+src/common/upload-file/aws-s3.service.ts-273-      }
+src/common/upload-file/aws-s3.service.ts-274-
+src/common/upload-file/aws-s3.service.ts-275-      return null;
+src/common/upload-file/aws-s3.service.ts-276-    } catch {
+src/common/upload-file/aws-s3.service.ts-277-      return null;
+src/common/upload-file/aws-s3.service.ts-278-    }
+src/common/upload-file/aws-s3.service.ts-279-  }
+src/common/upload-file/aws-s3.service.ts-280-
+src/common/upload-file/aws-s3.service.ts:281:  async getDownloadUrl(
+src/common/upload-file/aws-s3.service.ts:282:    keyOrUrl: string,
+src/common/upload-file/aws-s3.service.ts-283-    options: { expiresIn?: number } = {},
+src/common/upload-file/aws-s3.service.ts:284:  ): Promise<{ key: string; downloadUrl: string }> {
+src/common/upload-file/aws-s3.service.ts:285:    const key = this.resolveS3Key(keyOrUrl);
+src/common/upload-file/aws-s3.service.ts-286-    const expiresIn = options.expiresIn ?? this.signedUrlExpirySeconds;
+src/common/upload-file/aws-s3.service.ts-287-
+src/common/upload-file/aws-s3.service.ts-288-    try {
+src/common/upload-file/aws-s3.service.ts-289-      const command = new GetObjectCommand({
+src/common/upload-file/aws-s3.service.ts-290-        Bucket: this.bucket,
+src/common/upload-file/aws-s3.service.ts:291:        Key: key,
+src/common/upload-file/aws-s3.service.ts-292-      });
+src/common/upload-file/aws-s3.service.ts-293-
+src/common/upload-file/aws-s3.service.ts-294-      const downloadUrl = await getSignedUrl(this.s3Client, command, {
+src/common/upload-file/aws-s3.service.ts-295-        expiresIn,
+src/common/upload-file/aws-s3.service.ts-296-      });
+src/common/upload-file/aws-s3.service.ts-297-
+src/common/upload-file/aws-s3.service.ts:298:      return { key, downloadUrl };
+src/common/upload-file/aws-s3.service.ts-299-    } catch (error) {
+src/common/upload-file/aws-s3.service.ts-300-      console.error(
+src/common/upload-file/aws-s3.service.ts-301-        `Failed to generate download URL: ${error instanceof Error ? error.message : JSON.stringify(error)}`,
+src/common/upload-file/aws-s3.service.ts-302-      );
+src/common/upload-file/aws-s3.service.ts-303-      throw new InternalServerErrorException('Failed to generate download URL');
+src/common/upload-file/aws-s3.service.ts-304-    }
+src/common/upload-file/aws-s3.service.ts-305-  }
+src/common/upload-file/aws-s3.service.ts-306-
+src/common/upload-file/aws-s3.service.ts-307-  async resolveFileUrl(
+src/common/upload-file/aws-s3.service.ts:308:    keyOrUrl?: string | null,
+src/common/upload-file/aws-s3.service.ts-309-    options: { expiresIn?: number } = {},
+src/common/upload-file/aws-s3.service.ts-310-  ): Promise<string | null> {
+src/common/upload-file/aws-s3.service.ts:311:    const trimmedValue = keyOrUrl?.trim();
+src/common/upload-file/aws-s3.service.ts-312-    if (!trimmedValue) {
+src/common/upload-file/aws-s3.service.ts-313-      return null;
+src/common/upload-file/aws-s3.service.ts-314-    }
+src/common/upload-file/aws-s3.service.ts-315-
+src/common/upload-file/aws-s3.service.ts:316:    const key = this.extractFileKeyFromUrl(trimmedValue);
+src/common/upload-file/aws-s3.service.ts:317:    if (!key) {
+src/common/upload-file/aws-s3.service.ts-318-      return /^https?:\/\//i.test(trimmedValue) ? trimmedValue : null;
+src/common/upload-file/aws-s3.service.ts-319-    }
+src/common/upload-file/aws-s3.service.ts-320-
+src/common/upload-file/aws-s3.service.ts-321-    try {
+src/common/upload-file/aws-s3.service.ts:322:      return (await this.getDownloadUrl(key, options)).downloadUrl;
+src/common/upload-file/aws-s3.service.ts-323-    } catch {
+src/common/upload-file/aws-s3.service.ts-324-      if (/^https?:\/\//i.test(trimmedValue)) {
+src/common/upload-file/aws-s3.service.ts-325-        return trimmedValue;
+src/common/upload-file/aws-s3.service.ts-326-      }
+src/common/upload-file/aws-s3.service.ts-327-
+src/common/upload-file/aws-s3.service.ts-328-      throw new InternalServerErrorException('Failed to resolve file URL');
+src/common/upload-file/aws-s3.service.ts-329-    }
+src/common/upload-file/aws-s3.service.ts-330-  }
+src/common/upload-file/aws-s3.service.ts-331-
+src/common/upload-file/aws-s3.service.ts-332-  async resolveFileUrls(
+--
+src/common/upload-file/upload-file.module.ts-1-import { Global, Module } from '@nestjs/common';
+src/common/upload-file/upload-file.module.ts:2:import { UploadFileService } from './upload-file.service';
+src/common/upload-file/upload-file.module.ts-3-import { AwsS3Service } from './aws-s3.service';
+src/common/upload-file/upload-file.module.ts:4:// import { S3UploadService } from './s3-upload.service';
+src/common/upload-file/upload-file.module.ts:5:// import { UploadFileController } from './upload-file.controller';
+src/common/upload-file/upload-file.module.ts-6-
+src/common/upload-file/upload-file.module.ts-7-@Global()
+src/common/upload-file/upload-file.module.ts-8-@Module({
+src/common/upload-file/upload-file.module.ts-9-  providers: [UploadFileService, AwsS3Service],
+src/common/upload-file/upload-file.module.ts-10-  exports: [AwsS3Service],
+src/common/upload-file/upload-file.module.ts-11-  controllers: [],
+src/common/upload-file/upload-file.module.ts-12-})
+src/common/upload-file/upload-file.module.ts-13-export class UploadFileModule {}
+--
+src/common/upload-file/s3-upload.service.ts-5-// } from '@aws-sdk/client-s3';
+src/common/upload-file/s3-upload.service.ts-6-// import {
+src/common/upload-file/s3-upload.service.ts-7-//   BadRequestException,
+src/common/upload-file/s3-upload.service.ts-8-//   Injectable,
+src/common/upload-file/s3-upload.service.ts-9-//   InternalServerErrorException,
+src/common/upload-file/s3-upload.service.ts-10-//   Logger,
+src/common/upload-file/s3-upload.service.ts-11-// } from '@nestjs/common';
+src/common/upload-file/s3-upload.service.ts-12-// import { ConfigService } from '@nestjs/config';
+src/common/upload-file/s3-upload.service.ts-13-// import { randomUUID } from 'node:crypto';
+src/common/upload-file/s3-upload.service.ts-14-// import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
+src/common/upload-file/s3-upload.service.ts:15:// import { UploadFileDto } from './dto/upload-file.dto';
+src/common/upload-file/s3-upload.service.ts-16-
+src/common/upload-file/s3-upload.service.ts-17-// export type S3UploadOptions = {
+src/common/upload-file/s3-upload.service.ts-18-//   folder?: string;
+src/common/upload-file/s3-upload.service.ts-19-//   expiresIn?: number;
+src/common/upload-file/s3-upload.service.ts-20-// };
+src/common/upload-file/s3-upload.service.ts-21-
+src/common/upload-file/s3-upload.service.ts-22-// @Injectable()
+src/common/upload-file/s3-upload.service.ts-23-// export class S3UploadService {
+src/common/upload-file/s3-upload.service.ts-24-//   private readonly logger = new Logger(S3UploadService.name);
+src/common/upload-file/s3-upload.service.ts-25-//   private readonly bucket: string;
+--
+src/common/upload-file/s3-upload.service.ts-49-//       .replace(/-+/g, '-')
+src/common/upload-file/s3-upload.service.ts-50-//       .slice(0, 100);
+src/common/upload-file/s3-upload.service.ts-51-//   }
+src/common/upload-file/s3-upload.service.ts-52-
+src/common/upload-file/s3-upload.service.ts-53-//   private sanitizeFolder(folder: string): string {
+src/common/upload-file/s3-upload.service.ts-54-//     return (
+src/common/upload-file/s3-upload.service.ts-55-//       folder
+src/common/upload-file/s3-upload.service.ts-56-//         .replace(/[^a-zA-Z0-9/_-]/g, '')
+src/common/upload-file/s3-upload.service.ts-57-//         .replace(/^\/+/, '')
+src/common/upload-file/s3-upload.service.ts-58-//         .replace(/\/+/g, '/')
+src/common/upload-file/s3-upload.service.ts:59://         .replace(/\/$/, '') || 'uploads'
+src/common/upload-file/s3-upload.service.ts-60-//     );
+src/common/upload-file/s3-upload.service.ts-61-//   }
+src/common/upload-file/s3-upload.service.ts-62-
+src/common/upload-file/s3-upload.service.ts:63://   private generateKey(fileName: string, folder = 'uploads'): string {
+src/common/upload-file/s3-upload.service.ts-64-//     const safeFolder = this.sanitizeFolder(folder);
+src/common/upload-file/s3-upload.service.ts-65-
+src/common/upload-file/s3-upload.service.ts-66-//     const safeName = this.sanitizeFileName(fileName);
+src/common/upload-file/s3-upload.service.ts-67-
+src/common/upload-file/s3-upload.service.ts-68-//     return `${safeFolder}/${Date.now()}-${randomUUID()}-${safeName}`;
+src/common/upload-file/s3-upload.service.ts-69-//   }
+src/common/upload-file/s3-upload.service.ts-70-
+src/common/upload-file/s3-upload.service.ts-71-//   async createSingleUploadUrl(
+src/common/upload-file/s3-upload.service.ts-72-//     payload: UploadFileDto,
+src/common/upload-file/s3-upload.service.ts-73-//     options: S3UploadOptions = {},
+src/common/upload-file/s3-upload.service.ts:74://   ): Promise<{ url: string; key: string }> {
+src/common/upload-file/s3-upload.service.ts-75-//     const {
+src/common/upload-file/s3-upload.service.ts-76-//       expiresIn = S3UploadService.DEFAULT_UPLOAD_EXPIRY,
+src/common/upload-file/s3-upload.service.ts:77://       folder = 'uploads',
+src/common/upload-file/s3-upload.service.ts-78-//     } = options;
+src/common/upload-file/s3-upload.service.ts-79-
+src/common/upload-file/s3-upload.service.ts:80://     const key = this.generateKey(payload.fileName, folder);
+src/common/upload-file/s3-upload.service.ts-81-
+src/common/upload-file/s3-upload.service.ts-82-//     try {
+src/common/upload-file/s3-upload.service.ts-83-//       const command = new PutObjectCommand({
+src/common/upload-file/s3-upload.service.ts-84-//         Bucket: this.bucket,
+src/common/upload-file/s3-upload.service.ts:85://         Key: key,
+src/common/upload-file/s3-upload.service.ts-86-//         ContentType: payload.fileType,
+src/common/upload-file/s3-upload.service.ts-87-//       });
+src/common/upload-file/s3-upload.service.ts-88-
+src/common/upload-file/s3-upload.service.ts-89-//       const url = await getSignedUrl(this.s3, command, { expiresIn });
+src/common/upload-file/s3-upload.service.ts-90-
+src/common/upload-file/s3-upload.service.ts:91://       return { url, key };
+src/common/upload-file/s3-upload.service.ts-92-//     } catch (error) {
+src/common/upload-file/s3-upload.service.ts:93://       this.logger.error('Failed to generate upload URL', { error, key });
+src/common/upload-file/s3-upload.service.ts:94://       throw new InternalServerErrorException('Failed to generate upload URL');
+src/common/upload-file/s3-upload.service.ts-95-//     }
+src/common/upload-file/s3-upload.service.ts-96-//   }
+src/common/upload-file/s3-upload.service.ts-97-
+src/common/upload-file/s3-upload.service.ts:98://   async getDownloadUrl(
+src/common/upload-file/s3-upload.service.ts:99://     key: string,
+src/common/upload-file/s3-upload.service.ts-100-//     options: { expiresIn?: number } = {},
+src/common/upload-file/s3-upload.service.ts:101://   ): Promise<{ key: string; downloadUrl: string }> {
+src/common/upload-file/s3-upload.service.ts:102://     if (!key?.trim()) {
+src/common/upload-file/s3-upload.service.ts:103://       throw new BadRequestException('key is required');
+src/common/upload-file/s3-upload.service.ts-104-//     }
+src/common/upload-file/s3-upload.service.ts-105-
+src/common/upload-file/s3-upload.service.ts-106-//     const { expiresIn = S3UploadService.DEFAULT_DOWNLOAD_EXPIRY } = options;
+src/common/upload-file/s3-upload.service.ts-107-
+src/common/upload-file/s3-upload.service.ts-108-//     try {
+src/common/upload-file/s3-upload.service.ts-109-//       const command = new GetObjectCommand({
+src/common/upload-file/s3-upload.service.ts-110-//         Bucket: this.bucket,
+src/common/upload-file/s3-upload.service.ts:111://         Key: key,
+src/common/upload-file/s3-upload.service.ts-112-//       });
+src/common/upload-file/s3-upload.service.ts-113-
+src/common/upload-file/s3-upload.service.ts-114-//       const downloadUrl = await getSignedUrl(this.s3, command, {
+src/common/upload-file/s3-upload.service.ts-115-//         expiresIn,
+src/common/upload-file/s3-upload.service.ts-116-//       });
+src/common/upload-file/s3-upload.service.ts-117-
+src/common/upload-file/s3-upload.service.ts:118://       return { key, downloadUrl };
+src/common/upload-file/s3-upload.service.ts-119-//     } catch (error) {
+src/common/upload-file/s3-upload.service.ts-120-//       console.error(
+src/common/upload-file/s3-upload.service.ts-121-//         `Failed to generate download URL: ${error instanceof Error ? error.message : JSON.stringify(error)}`,
+src/common/upload-file/s3-upload.service.ts-122-//       );
+src/common/upload-file/s3-upload.service.ts-123-//       throw new InternalServerErrorException('Failed to generate download URL');
+src/common/upload-file/s3-upload.service.ts-124-//     }
+src/common/upload-file/s3-upload.service.ts-125-//   }
+src/common/upload-file/s3-upload.service.ts-126-// }
+--
+src/common/upload-file/upload-file.controller.ts-1-// import { Body, Controller, Get, Param, Post } from '@nestjs/common';
+src/common/upload-file/upload-file.controller.ts:2:// import { S3UploadService } from './s3-upload.service';
+src/common/upload-file/upload-file.controller.ts:3:// import { UploadFileDto } from './dto/upload-file.dto';
+src/common/upload-file/upload-file.controller.ts-4-// import { ApiParam } from '@nestjs/swagger';
+src/common/upload-file/upload-file.controller.ts-5-
+src/common/upload-file/upload-file.controller.ts:6:// @Controller('upload-file')
+src/common/upload-file/upload-file.controller.ts-7-// export class UploadFileController {
+src/common/upload-file/upload-file.controller.ts-8-//   constructor(private readonly s3UploadService: S3UploadService) {}
+src/common/upload-file/upload-file.controller.ts-9-
+src/common/upload-file/upload-file.controller.ts-10-//   @Post('/single')
+src/common/upload-file/upload-file.controller.ts:11://   async upload(@Body() payload: UploadFileDto) {
+src/common/upload-file/upload-file.controller.ts-12-//     return this.s3UploadService.createSingleUploadUrl(payload);
+src/common/upload-file/upload-file.controller.ts-13-//   }
+src/common/upload-file/upload-file.controller.ts-14-
+src/common/upload-file/upload-file.controller.ts:15://   @Get('/url/:key')
+src/common/upload-file/upload-file.controller.ts-16-//   @ApiParam({
+src/common/upload-file/upload-file.controller.ts:17://     name: 'key',
+src/common/upload-file/upload-file.controller.ts-18-//   })
+src/common/upload-file/upload-file.controller.ts:19://   async getDownloadUrl(@Param('key') key: string) {
+src/common/upload-file/upload-file.controller.ts:20://     return this.s3UploadService.getDownloadUrl(key);
+src/common/upload-file/upload-file.controller.ts-21-//   }
+src/common/upload-file/upload-file.controller.ts-22-// }
+
+=== WEBSITE VERIFICATION PRISMA MODEL ===
+prisma/schema/website.prisma-64-  rootDomain   String?
+prisma/schema/website.prisma-65-  // LEGACY FIELDS REMOVED IN PHASE 2.5 NORMALIZATION
+prisma/schema/website.prisma-66-  // primaryCategoryKey String?
+prisma/schema/website.prisma-67-  // primaryCategory    WebsiteCategoryKey?     @relation("WebsitePrimaryCategory", fields: [primaryCategoryKey], references: [id])
+prisma/schema/website.prisma-68-  // secondaryCategoryKey String?
+prisma/schema/website.prisma-69-  // secondaryCategory    WebsiteCategoryKey?   @relation("WebsiteSecondaryCategory", fields: [secondaryCategoryKey], references: [id])
+prisma/schema/website.prisma-70-  // marketplaceTagKeys WebsiteMargetPlaceTag[]
+prisma/schema/website.prisma-71-  language     String?
+prisma/schema/website.prisma-72-  domainRating Int?
+prisma/schema/website.prisma-73-
+prisma/schema/website.prisma-74-  @@index([authorId])
+prisma/schema/website.prisma-75-  @@index([marketplaceVisibilityStatus])
+prisma/schema/website.prisma-76-  @@index([visibilityGraceEndsAt])
+prisma/schema/website.prisma-77-  @@index([country])
+prisma/schema/website.prisma-78-  @@index([language])
+prisma/schema/website.prisma-79-  @@index([domainRating])
+prisma/schema/website.prisma-80-}
+prisma/schema/website.prisma-81-
+prisma/schema/website.prisma:82:model WebsiteVerification {
+prisma/schema/website.prisma-83-  id        String @id @default(uuid())
+prisma/schema/website.prisma-84-  websiteId String
+prisma/schema/website.prisma-85-
+prisma/schema/website.prisma-86-  type           WebsiteVerificationType
+prisma/schema/website.prisma-87-  verifiedBy     WebsiteVerificationBy     @default(AUTOMATIC)
+prisma/schema/website.prisma-88-  verifiedAt     DateTime?
+prisma/schema/website.prisma-89-  verifiedDomain String?
+prisma/schema/website.prisma-90-  status         WebsiteVerificationStatus
+prisma/schema/website.prisma-91-  errorMessage   String?
+prisma/schema/website.prisma-92-  responseData   Json?
+prisma/schema/website.prisma-93-
+prisma/schema/website.prisma:94:  screenshotImageKey String?
+prisma/schema/website.prisma-95-
+prisma/schema/website.prisma-96-  requestedByUserId String?
+prisma/schema/website.prisma-97-
+prisma/schema/website.prisma-98-  manuallyReviewedByAdminUserId String?
+prisma/schema/website.prisma-99-  manualReviewNotes             String?
+prisma/schema/website.prisma-100-  rejectReason                  String?
+prisma/schema/website.prisma-101-
+prisma/schema/website.prisma-102-  website                 Website @relation(fields: [websiteId], references: [id], onDelete: Cascade)
+prisma/schema/website.prisma-103-  manuallyReviewedByAdmin User?   @relation("AdminUserManualReviews", fields: [manuallyReviewedByAdminUserId], references: [id])
+prisma/schema/website.prisma-104-
+prisma/schema/website.prisma-105-  createdAt DateTime @default(now())
+prisma/schema/website.prisma-106-  updatedAt DateTime @updatedAt
+prisma/schema/website.prisma-107-
+prisma/schema/website.prisma-108-  @@index([websiteId, type])
+prisma/schema/website.prisma-109-  @@index([status])
+prisma/schema/website.prisma-110-  @@index([websiteId])
+prisma/schema/website.prisma-111-}
+prisma/schema/website.prisma-112-
+prisma/schema/website.prisma:113:model WebsiteVerificationConfig {
+prisma/schema/website.prisma-114-  id                String @id @default("WEBSITE_VERIFICATION_CONFIG")
+prisma/schema/website.prisma-115-  metaName          String @db.VarChar(100)
+prisma/schema/website.prisma-116-  verificationToken String @db.VarChar(255)
+prisma/schema/website.prisma-117-
+prisma/schema/website.prisma-118-  createdAt DateTime @default(now())
+prisma/schema/website.prisma-119-  updatedAt DateTime @updatedAt
+prisma/schema/website.prisma-120-}
+prisma/schema/website.prisma-121-
+prisma/schema/website.prisma-122-// LEGACY MODELS REMOVED IN PHASE 2.5 NORMALIZATION
+prisma/schema/website.prisma-123-// WebsiteCategoryKey and WebsiteMargetPlaceTag are removed.
+prisma/schema/website.prisma-124-
+prisma/schema/website.prisma-125-enum WebsiteVerificationBy {
+prisma/schema/website.prisma-126-  AUTOMATIC
+prisma/schema/website.prisma-127-  MANUAL_BY_ADMIN
+prisma/schema/website.prisma-128-}
+prisma/schema/website.prisma-129-
+prisma/schema/website.prisma:130:enum WebsiteVerificationType {
+prisma/schema/website.prisma-131-  HTML_META_TAG
+prisma/schema/website.prisma-132-  DNS_TXT_RECORD
+prisma/schema/website.prisma:133:  SCREENSHOT_URL
+prisma/schema/website.prisma-134-}
+prisma/schema/website.prisma-135-
+prisma/schema/website.prisma:136:enum WebsiteVerificationStatus {
+prisma/schema/website.prisma-137-  PENDING
+prisma/schema/website.prisma-138-  VERIFIED
+prisma/schema/website.prisma-139-  VERIFICATION_FAILED
+prisma/schema/website.prisma:140:  REQUESTED_FOR_MANUAL_REVIEW
+prisma/schema/website.prisma-141-  APPEALED
+prisma/schema/website.prisma-142-  REJECTED
+prisma/schema/website.prisma-143-}
+
+=== EXISTING SCREENSHOT TEST COVERAGE ===
+src/common/enum.ts-13-  CORPORATION = 'CORPORATION',
+src/common/enum.ts-14-  NON_PROFIT = 'NON_PROFIT',
+src/common/enum.ts-15-  GOVERNMENT = 'GOVERNMENT',
+src/common/enum.ts-16-  EDUCATIONAL = 'EDUCATIONAL',
+src/common/enum.ts-17-  OTHER = 'OTHER',
+src/common/enum.ts-18-}
+src/common/enum.ts-19-
+src/common/enum.ts-20-export enum WebsiteVerificationTypeEnum {
+src/common/enum.ts-21-  HTML_META_TAG = 'HTML_META_TAG',
+src/common/enum.ts-22-  DNS_TXT_RECORD = 'DNS_TXT_RECORD',
+src/common/enum.ts:23:  SCREENSHOT_URL = 'SCREENSHOT_URL',
+src/common/enum.ts-24-}
+src/common/enum.ts-25-
+src/common/enum.ts-26-export enum WebsiteVerificationStatusEnum {
+src/common/enum.ts-27-  PENDING = 'PENDING',
+src/common/enum.ts-28-  VERIFIED = 'VERIFIED',
+src/common/enum.ts-29-  REJECTED = 'REJECTED',
+src/common/enum.ts-30-}
+--
+src/modules/website/website.controller.ts-89-    name: 'verificationType',
+src/modules/website/website.controller.ts-90-    required: false,
+src/modules/website/website.controller.ts-91-    enum: WebsiteVerificationType,
+src/modules/website/website.controller.ts-92-    description: 'Filter by verification method type',
+src/modules/website/website.controller.ts-93-  })
+src/modules/website/website.controller.ts-94-  @ApiQuery({
+src/modules/website/website.controller.ts-95-    name: 'verificationRequestStatus',
+src/modules/website/website.controller.ts-96-    required: false,
+src/modules/website/website.controller.ts-97-    enum: WebsiteVerificationStatus,
+src/modules/website/website.controller.ts-98-    description:
+src/modules/website/website.controller.ts:99:      'Filter by verification request status, for example REQUESTED_FOR_MANUAL_REVIEW or VERIFICATION_FAILED',
+src/modules/website/website.controller.ts-100-  })
+src/modules/website/website.controller.ts-101-  @ApiQuery({
+src/modules/website/website.controller.ts-102-    name: 'authorId',
+src/modules/website/website.controller.ts-103-    required: false,
+src/modules/website/website.controller.ts-104-    type: String,
+src/modules/website/website.controller.ts-105-    example: 'user_123',
+src/modules/website/website.controller.ts-106-    description: 'Filter by website author ID',
+src/modules/website/website.controller.ts-107-  })
+src/modules/website/website.controller.ts-108-  findAll(
+src/modules/website/website.controller.ts-109-    @Query('page') page?: string,
+--
+src/modules/website/website.controller.ts-151-    required: false,
+src/modules/website/website.controller.ts-152-    enum: WebsiteVerificationStatus,
+src/modules/website/website.controller.ts-153-    description:
+src/modules/website/website.controller.ts-154-      'Filter by website main verification status, for example VERIFIED, PENDING, VERIFICATION_FAILED, or REJECTED',
+src/modules/website/website.controller.ts-155-  })
+src/modules/website/website.controller.ts-156-  @ApiQuery({
+src/modules/website/website.controller.ts-157-    name: 'verificationRequestStatus',
+src/modules/website/website.controller.ts-158-    required: false,
+src/modules/website/website.controller.ts-159-    enum: WebsiteVerificationStatus,
+src/modules/website/website.controller.ts-160-    description:
+src/modules/website/website.controller.ts:161:      'Filter by verification request status, for example REQUESTED_FOR_MANUAL_REVIEW or VERIFICATION_FAILED',
+src/modules/website/website.controller.ts-162-  })
+src/modules/website/website.controller.ts-163-  findMyWebsites(
+src/modules/website/website.controller.ts-164-    @Req() req: AuthenticatedRequest,
+src/modules/website/website.controller.ts-165-    @Query('page') page?: string,
+src/modules/website/website.controller.ts-166-    @Query('limit') limit?: string,
+src/modules/website/website.controller.ts-167-    @Query('verificationStatus')
+src/modules/website/website.controller.ts-168-    verificationStatus?: WebsiteVerificationStatus,
+src/modules/website/website.controller.ts-169-    @Query('verificationRequestStatus')
+src/modules/website/website.controller.ts-170-    verificationRequestStatus?: WebsiteVerificationStatus,
+src/modules/website/website.controller.ts-171-  ) {
+--
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-33-  async manualApproveWebsiteVerificationRequest(
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-34-    userId: string,
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-35-    payload: ApproveWebsiteScreenshotVerificationDto,
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-36-  ) {
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-37-    const result = await this.prisma.$transaction(
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-38-      async (tx) => {
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-39-        const existingVerification = await tx.websiteVerification.findFirst({
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-40-          where: {
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-41-            websiteId: payload.websiteId,
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-42-            status: {
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts:43:              in: ['REQUESTED_FOR_MANUAL_REVIEW', 'PENDING'],
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-44-            },
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-45-            manuallyReviewedByAdminUserId: null,
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-46-          },
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-47-          orderBy: {
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-48-            createdAt: 'desc',
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-49-          },
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-50-          select: {
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-51-            id: true,
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-52-          },
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-53-        });
+--
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-147-
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-148-  async rejectWebsiteVerificationRequest(
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-149-    userId: string,
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-150-    payload: RejectWebsiteScreenshotVerificationDto,
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-151-  ) {
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-152-    const result = await this.prisma.$transaction(async (tx) => {
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-153-      const verification = await tx.websiteVerification.findFirst({
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-154-        where: {
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-155-          websiteId: payload.websiteId,
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-156-          status: {
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts:157:            in: ['REQUESTED_FOR_MANUAL_REVIEW', 'PENDING'],
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-158-          },
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-159-          manuallyReviewedByAdminUserId: null,
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-160-        },
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-161-        orderBy: {
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-162-          createdAt: 'desc',
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-163-        },
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-164-        select: {
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-165-          id: true,
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-166-          websiteId: true,
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-167-          website: {
+--
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-318-
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-319-      select: {
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-320-        id: true,
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-321-        createdAt: true,
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-322-
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-323-        websiteId: true,
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-324-
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-325-        status: true,
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-326-        type: true,
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-327-
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts:328:        screenshotImageKey: true,
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-329-
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-330-        verifiedBy: true,
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-331-
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-332-        errorMessage: true,
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-333-        responseData: true,
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-334-
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-335-        rejectReason: true,
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-336-        manualReviewNotes: true,
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-337-
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-338-        website: {
+--
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-372-        },
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-373-      },
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-374-    });
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-375-
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-376-    if (!verification) {
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-377-      throw new NotFoundException('Verification not found');
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-378-    }
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-379-
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-380-    const [screenshotUrl, logoUrl, authorImageUrl, adminImageUrl] =
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-381-      await Promise.all([
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts:382:        verification.type === WebsiteVerificationType.SCREENSHOT_URL &&
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts:383:        verification.screenshotImageKey
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-384-          ? this.s3
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts:385:              .getDownloadUrl(verification.screenshotImageKey)
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-386-              .then((r) => r.downloadUrl)
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-387-          : null,
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-388-
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-389-        verification.website?.logoKey
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-390-          ? this.s3
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-391-              .getDownloadUrl(verification.website.logoKey)
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-392-              .then((r) => r.downloadUrl)
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-393-          : null,
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-394-
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-395-        verification.website?.author?.imageKey
+--
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-398-              .then((r) => r.downloadUrl)
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-399-          : null,
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-400-
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-401-        verification.manuallyReviewedByAdmin?.imageKey
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-402-          ? this.s3
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-403-              .getDownloadUrl(verification.manuallyReviewedByAdmin.imageKey)
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-404-              .then((r) => r.downloadUrl)
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-405-          : null,
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-406-      ]);
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-407-
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts:408:    const { screenshotImageKey, manuallyReviewedByAdmin, website, ...rest } =
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-409-      verification;
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-410-
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-411-    return {
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-412-      ...rest,
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-413-
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-414-      screenshotUrl,
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-415-
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-416-      website: {
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-417-        ...website,
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-418-
+--
+src/modules/website/website-verification/website-verification.controller.ts-32-@Controller('website-verification')
+src/modules/website/website-verification/website-verification.controller.ts-33-@UserGuard()
+src/modules/website/website-verification/website-verification.controller.ts-34-@ApiBearerAuth(ACCESS_TOKEN)
+src/modules/website/website-verification/website-verification.controller.ts-35-export class WebsiteVerificationController {
+src/modules/website/website-verification/website-verification.controller.ts-36-  constructor(
+src/modules/website/website-verification/website-verification.controller.ts-37-    private readonly websiteVerificationService: WebsiteVerificationService,
+src/modules/website/website-verification/website-verification.controller.ts-38-    private readonly metaVerification: WebsiteVerificationMetaService,
+src/modules/website/website-verification/website-verification.controller.ts-39-    private readonly dnsVerification: WebsiteVerificationDnsService,
+src/modules/website/website-verification/website-verification.controller.ts-40-  ) {}
+src/modules/website/website-verification/website-verification.controller.ts-41-
+src/modules/website/website-verification/website-verification.controller.ts:42:  @Post('screenshot/request')
+src/modules/website/website-verification/website-verification.controller.ts-43-  @ApiOperation({
+src/modules/website/website-verification/website-verification.controller.ts-44-    summary: 'Request website verification via screenshot',
+src/modules/website/website-verification/website-verification.controller.ts-45-    description:
+src/modules/website/website-verification/website-verification.controller.ts-46-      'Submit an already-uploaded screenshot S3 key showing ownership of the website. This request will be reviewed manually by admin.',
+src/modules/website/website-verification/website-verification.controller.ts-47-  })
+src/modules/website/website-verification/website-verification.controller.ts-48-  async requestScreenshotVerification(
+src/modules/website/website-verification/website-verification.controller.ts-49-    @Body() payload: VerifyWebsiteByScreenshotDto,
+src/modules/website/website-verification/website-verification.controller.ts-50-    @CurrentUser('id') userId: string,
+src/modules/website/website-verification/website-verification.controller.ts-51-  ) {
+src/modules/website/website-verification/website-verification.controller.ts-52-    return this.websiteVerificationService.requestScreenshotVerification(
+--
+src/modules/website/website-verification/website-verification-meta.service.ts-199-        `Failed to send meta verification ${isValid ? 'approved' : 'rejected'} email to ${website.author.email}: ${errorMessage}`,
+src/modules/website/website-verification/website-verification-meta.service.ts-200-      );
+src/modules/website/website-verification/website-verification-meta.service.ts-201-    }
+src/modules/website/website-verification/website-verification-meta.service.ts-202-  }
+src/modules/website/website-verification/website-verification-meta.service.ts-203-
+src/modules/website/website-verification/website-verification-meta.service.ts-204-  private async assertNoPendingVerification(websiteId: string) {
+src/modules/website/website-verification/website-verification-meta.service.ts-205-    const existing = await this.prisma.websiteVerification.findFirst({
+src/modules/website/website-verification/website-verification-meta.service.ts-206-      where: {
+src/modules/website/website-verification/website-verification-meta.service.ts-207-        websiteId,
+src/modules/website/website-verification/website-verification-meta.service.ts-208-        status: {
+src/modules/website/website-verification/website-verification-meta.service.ts:209:          in: ['PENDING', 'REQUESTED_FOR_MANUAL_REVIEW'],
+src/modules/website/website-verification/website-verification-meta.service.ts-210-        },
+src/modules/website/website-verification/website-verification-meta.service.ts-211-      },
+src/modules/website/website-verification/website-verification-meta.service.ts-212-      select: { id: true },
+src/modules/website/website-verification/website-verification-meta.service.ts-213-    });
+src/modules/website/website-verification/website-verification-meta.service.ts-214-
+src/modules/website/website-verification/website-verification-meta.service.ts-215-    if (existing) {
+src/modules/website/website-verification/website-verification-meta.service.ts-216-      throw new BadRequestException(
+src/modules/website/website-verification/website-verification-meta.service.ts-217-        'A verification request is already pending',
+src/modules/website/website-verification/website-verification-meta.service.ts-218-      );
+src/modules/website/website-verification/website-verification-meta.service.ts-219-    }
+--
+src/modules/website/website-verification/dto/website-verification.dto.ts-9-  @IsString()
+src/modules/website/website-verification/dto/website-verification.dto.ts-10-  @IsNotEmpty()
+src/modules/website/website-verification/dto/website-verification.dto.ts-11-  websiteId!: string;
+src/modules/website/website-verification/dto/website-verification.dto.ts-12-
+src/modules/website/website-verification/dto/website-verification.dto.ts-13-  @ApiProperty({
+src/modules/website/website-verification/dto/website-verification.dto.ts-14-    example: 'website-verification/1719980000000-homepage.png',
+src/modules/website/website-verification/dto/website-verification.dto.ts-15-    description: 'S3 object key of the uploaded verification screenshot.',
+src/modules/website/website-verification/dto/website-verification.dto.ts-16-  })
+src/modules/website/website-verification/dto/website-verification.dto.ts-17-  @IsString()
+src/modules/website/website-verification/dto/website-verification.dto.ts-18-  @IsNotEmpty()
+src/modules/website/website-verification/dto/website-verification.dto.ts:19:  screenshotImageKey!: string;
+src/modules/website/website-verification/dto/website-verification.dto.ts-20-}
+--
+src/modules/website/website-verification/website-verification.service.ts-21-export class WebsiteVerificationService {
+src/modules/website/website-verification/website-verification.service.ts-22-  constructor(
+src/modules/website/website-verification/website-verification.service.ts-23-    private readonly prisma: PrismaService,
+src/modules/website/website-verification/website-verification.service.ts-24-    private readonly s3: AwsS3Service,
+src/modules/website/website-verification/website-verification.service.ts-25-  ) {}
+src/modules/website/website-verification/website-verification.service.ts-26-
+src/modules/website/website-verification/website-verification.service.ts-27-  async requestScreenshotVerification(
+src/modules/website/website-verification/website-verification.service.ts-28-    userId: string,
+src/modules/website/website-verification/website-verification.service.ts-29-    payload: VerifyWebsiteByScreenshotDto,
+src/modules/website/website-verification/website-verification.service.ts-30-  ) {
+src/modules/website/website-verification/website-verification.service.ts:31:    const screenshotImageKey = payload.screenshotImageKey?.trim();
+src/modules/website/website-verification/website-verification.service.ts:32:    if (!screenshotImageKey) {
+src/modules/website/website-verification/website-verification.service.ts:33:      throw new BadRequestException('screenshotImageKey is required');
+src/modules/website/website-verification/website-verification.service.ts-34-    }
+src/modules/website/website-verification/website-verification.service.ts-35-
+src/modules/website/website-verification/website-verification.service.ts:36:    if (!screenshotImageKey.startsWith('website-verification/')) {
+src/modules/website/website-verification/website-verification.service.ts-37-      throw new BadRequestException('Invalid screenshot image key');
+src/modules/website/website-verification/website-verification.service.ts-38-    }
+src/modules/website/website-verification/website-verification.service.ts-39-
+src/modules/website/website-verification/website-verification.service.ts-40-    return await this.prisma.$transaction(async (tx) => {
+src/modules/website/website-verification/website-verification.service.ts-41-      const website = await tx.website.findUnique({
+src/modules/website/website-verification/website-verification.service.ts-42-        where: { id: payload.websiteId },
+src/modules/website/website-verification/website-verification.service.ts-43-        select: {
+src/modules/website/website-verification/website-verification.service.ts-44-          id: true,
+src/modules/website/website-verification/website-verification.service.ts-45-          authorId: true,
+src/modules/website/website-verification/website-verification.service.ts-46-          verificationStatus: true,
+--
+src/modules/website/website-verification/website-verification.service.ts-57-      }
+src/modules/website/website-verification/website-verification.service.ts-58-
+src/modules/website/website-verification/website-verification.service.ts-59-      if (website.verificationStatus === 'VERIFIED') {
+src/modules/website/website-verification/website-verification.service.ts-60-        throw new BadRequestException('Website already verified');
+src/modules/website/website-verification/website-verification.service.ts-61-      }
+src/modules/website/website-verification/website-verification.service.ts-62-
+src/modules/website/website-verification/website-verification.service.ts-63-      // ⚡ DB enforces uniqueness now → no race condition possible
+src/modules/website/website-verification/website-verification.service.ts-64-      const verification = await tx.websiteVerification.create({
+src/modules/website/website-verification/website-verification.service.ts-65-        data: {
+src/modules/website/website-verification/website-verification.service.ts-66-          websiteId: website.id,
+src/modules/website/website-verification/website-verification.service.ts:67:          type: 'SCREENSHOT_URL',
+src/modules/website/website-verification/website-verification.service.ts:68:          status: 'REQUESTED_FOR_MANUAL_REVIEW',
+src/modules/website/website-verification/website-verification.service.ts:69:          screenshotImageKey,
+src/modules/website/website-verification/website-verification.service.ts-70-          requestedByUserId: userId,
+src/modules/website/website-verification/website-verification.service.ts-71-        },
+src/modules/website/website-verification/website-verification.service.ts-72-      });
+src/modules/website/website-verification/website-verification.service.ts-73-
+src/modules/website/website-verification/website-verification.service.ts-74-      await tx.website.update({
+src/modules/website/website-verification/website-verification.service.ts-75-        where: { id: website.id },
+src/modules/website/website-verification/website-verification.service.ts-76-        data: {
+src/modules/website/website-verification/website-verification.service.ts-77-          verificationStatus: 'PENDING',
+src/modules/website/website-verification/website-verification.service.ts-78-          latestVerificationId: verification.id,
+src/modules/website/website-verification/website-verification.service.ts-79-        },
+--
+src/modules/website/website-verification/website-verification.service.ts-92-        id: verificationId,
+src/modules/website/website-verification/website-verification.service.ts-93-        requestedByUserId: userId,
+src/modules/website/website-verification/website-verification.service.ts-94-      },
+src/modules/website/website-verification/website-verification.service.ts-95-
+src/modules/website/website-verification/website-verification.service.ts-96-      select: {
+src/modules/website/website-verification/website-verification.service.ts-97-        id: true,
+src/modules/website/website-verification/website-verification.service.ts-98-        createdAt: true,
+src/modules/website/website-verification/website-verification.service.ts-99-        websiteId: true,
+src/modules/website/website-verification/website-verification.service.ts-100-        status: true,
+src/modules/website/website-verification/website-verification.service.ts-101-        type: true,
+src/modules/website/website-verification/website-verification.service.ts:102:        screenshotImageKey: true,
+src/modules/website/website-verification/website-verification.service.ts-103-        rejectReason: true,
+src/modules/website/website-verification/website-verification.service.ts-104-        website: {
+src/modules/website/website-verification/website-verification.service.ts-105-          select: {
+src/modules/website/website-verification/website-verification.service.ts-106-            id: true,
+src/modules/website/website-verification/website-verification.service.ts-107-            name: true,
+src/modules/website/website-verification/website-verification.service.ts-108-            logoKey: true,
+src/modules/website/website-verification/website-verification.service.ts-109-            websiteUrl: true,
+src/modules/website/website-verification/website-verification.service.ts-110-            verificationStatus: true,
+src/modules/website/website-verification/website-verification.service.ts-111-            verifiedAt: true,
+src/modules/website/website-verification/website-verification.service.ts-112-            verifiedMethod: true,
+src/modules/website/website-verification/website-verification.service.ts-113-          },
+src/modules/website/website-verification/website-verification.service.ts-114-        },
+src/modules/website/website-verification/website-verification.service.ts-115-      },
+src/modules/website/website-verification/website-verification.service.ts-116-    });
+src/modules/website/website-verification/website-verification.service.ts-117-
+src/modules/website/website-verification/website-verification.service.ts-118-    if (!verification) {
+src/modules/website/website-verification/website-verification.service.ts-119-      throw new NotFoundException('Verification not found');
+src/modules/website/website-verification/website-verification.service.ts-120-    }
+src/modules/website/website-verification/website-verification.service.ts-121-
+src/modules/website/website-verification/website-verification.service.ts-122-    const [screenshotUrl, logoUrl] = await Promise.all([
+src/modules/website/website-verification/website-verification.service.ts:123:      verification.screenshotImageKey
+src/modules/website/website-verification/website-verification.service.ts-124-        ? this.s3
+src/modules/website/website-verification/website-verification.service.ts:125:            .getDownloadUrl(verification.screenshotImageKey)
+src/modules/website/website-verification/website-verification.service.ts-126-            .then((r) => r.downloadUrl)
+src/modules/website/website-verification/website-verification.service.ts-127-        : null,
+src/modules/website/website-verification/website-verification.service.ts-128-
+src/modules/website/website-verification/website-verification.service.ts-129-      verification.website.logoKey
+src/modules/website/website-verification/website-verification.service.ts-130-        ? this.s3
+src/modules/website/website-verification/website-verification.service.ts-131-            .getDownloadUrl(verification.website.logoKey)
+src/modules/website/website-verification/website-verification.service.ts-132-            .then((r) => r.downloadUrl)
+src/modules/website/website-verification/website-verification.service.ts-133-        : null,
+src/modules/website/website-verification/website-verification.service.ts-134-    ]);
+src/modules/website/website-verification/website-verification.service.ts-135-
+src/modules/website/website-verification/website-verification.service.ts:136:    const { screenshotImageKey, website, ...rest } = verification;
+src/modules/website/website-verification/website-verification.service.ts-137-
+src/modules/website/website-verification/website-verification.service.ts-138-    return {
+src/modules/website/website-verification/website-verification.service.ts-139-      ...rest,
+src/modules/website/website-verification/website-verification.service.ts-140-
+src/modules/website/website-verification/website-verification.service.ts-141-      screenshotUrl,
+src/modules/website/website-verification/website-verification.service.ts-142-
+src/modules/website/website-verification/website-verification.service.ts-143-      website: {
+src/modules/website/website-verification/website-verification.service.ts-144-        ...website,
+src/modules/website/website-verification/website-verification.service.ts-145-        logoUrl,
+src/modules/website/website-verification/website-verification.service.ts-146-      },
+--
+src/modules/website/website-verification/website-verification.service.ts-207-
+src/modules/website/website-verification/website-verification.service.ts-208-          orderBy: {
+src/modules/website/website-verification/website-verification.service.ts-209-            createdAt: 'desc',
+src/modules/website/website-verification/website-verification.service.ts-210-          },
+src/modules/website/website-verification/website-verification.service.ts-211-
+src/modules/website/website-verification/website-verification.service.ts-212-          select: {
+src/modules/website/website-verification/website-verification.service.ts-213-            id: true,
+src/modules/website/website-verification/website-verification.service.ts-214-            status: true,
+src/modules/website/website-verification/website-verification.service.ts-215-            type: true,
+src/modules/website/website-verification/website-verification.service.ts-216-            createdAt: true,
+src/modules/website/website-verification/website-verification.service.ts:217:            screenshotImageKey: true,
+src/modules/website/website-verification/website-verification.service.ts-218-            website: {
+src/modules/website/website-verification/website-verification.service.ts-219-              select: {
+src/modules/website/website-verification/website-verification.service.ts-220-                id: true,
+src/modules/website/website-verification/website-verification.service.ts-221-                name: true,
+src/modules/website/website-verification/website-verification.service.ts-222-                websiteUrl: true,
+src/modules/website/website-verification/website-verification.service.ts-223-                logoKey: true,
+src/modules/website/website-verification/website-verification.service.ts-224-                verificationStatus: true,
+src/modules/website/website-verification/website-verification.service.ts-225-                verifiedMethod: true,
+src/modules/website/website-verification/website-verification.service.ts-226-              },
+src/modules/website/website-verification/website-verification.service.ts-227-            },
+--
+src/modules/website/website-verification/website-verification.service.ts-234-
+src/modules/website/website-verification/website-verification.service.ts-235-        this.prisma.websiteVerification.count({
+src/modules/website/website-verification/website-verification.service.ts-236-          where: baseWhere,
+src/modules/website/website-verification/website-verification.service.ts-237-        }),
+src/modules/website/website-verification/website-verification.service.ts-238-      ]);
+src/modules/website/website-verification/website-verification.service.ts-239-
+src/modules/website/website-verification/website-verification.service.ts-240-    // ✅ batch resolve all assets in parallel
+src/modules/website/website-verification/website-verification.service.ts-241-    const data = await Promise.all(
+src/modules/website/website-verification/website-verification.service.ts-242-      verifications.map(async (v) => {
+src/modules/website/website-verification/website-verification.service.ts-243-        const [screenshotUrl, logoUrl] = await Promise.all([
+src/modules/website/website-verification/website-verification.service.ts:244:          v.screenshotImageKey
+src/modules/website/website-verification/website-verification.service.ts-245-            ? this.s3
+src/modules/website/website-verification/website-verification.service.ts:246:                .getDownloadUrl(v.screenshotImageKey)
+src/modules/website/website-verification/website-verification.service.ts-247-                .then((r) => r.downloadUrl)
+src/modules/website/website-verification/website-verification.service.ts-248-            : null,
+src/modules/website/website-verification/website-verification.service.ts-249-
+src/modules/website/website-verification/website-verification.service.ts-250-          v.website?.logoKey
+src/modules/website/website-verification/website-verification.service.ts-251-            ? this.s3
+src/modules/website/website-verification/website-verification.service.ts-252-                .getDownloadUrl(v.website.logoKey)
+src/modules/website/website-verification/website-verification.service.ts-253-                .then((r) => r.downloadUrl)
+src/modules/website/website-verification/website-verification.service.ts-254-            : null,
+src/modules/website/website-verification/website-verification.service.ts-255-        ]);
+src/modules/website/website-verification/website-verification.service.ts-256-
+src/modules/website/website-verification/website-verification.service.ts:257:        const { screenshotImageKey, website, ...rest } = v;
+src/modules/website/website-verification/website-verification.service.ts-258-
+src/modules/website/website-verification/website-verification.service.ts-259-        return {
+src/modules/website/website-verification/website-verification.service.ts-260-          ...rest,
+src/modules/website/website-verification/website-verification.service.ts-261-
+src/modules/website/website-verification/website-verification.service.ts-262-          screenshotUrl,
+src/modules/website/website-verification/website-verification.service.ts-263-
+src/modules/website/website-verification/website-verification.service.ts-264-          website: {
+src/modules/website/website-verification/website-verification.service.ts-265-            ...website,
+src/modules/website/website-verification/website-verification.service.ts-266-            logoUrl,
+src/modules/website/website-verification/website-verification.service.ts-267-          },
+--
+src/modules/website/website-verification/website-verification.service.ts-364-
+src/modules/website/website-verification/website-verification.service.ts-365-      if (website.verificationStatus !== 'VERIFICATION_FAILED') {
+src/modules/website/website-verification/website-verification.service.ts-366-        throw new BadRequestException(
+src/modules/website/website-verification/website-verification.service.ts-367-          'Manual review can only be requested after failed verification',
+src/modules/website/website-verification/website-verification.service.ts-368-        );
+src/modules/website/website-verification/website-verification.service.ts-369-      }
+src/modules/website/website-verification/website-verification.service.ts-370-
+src/modules/website/website-verification/website-verification.service.ts-371-      const existingPendingReview = await tx.websiteVerification.findFirst({
+src/modules/website/website-verification/website-verification.service.ts-372-        where: {
+src/modules/website/website-verification/website-verification.service.ts-373-          websiteId: website.id,
+src/modules/website/website-verification/website-verification.service.ts:374:          status: 'REQUESTED_FOR_MANUAL_REVIEW',
+src/modules/website/website-verification/website-verification.service.ts-375-          manuallyReviewedByAdminUserId: null,
+src/modules/website/website-verification/website-verification.service.ts-376-        },
+src/modules/website/website-verification/website-verification.service.ts-377-        select: {
+src/modules/website/website-verification/website-verification.service.ts-378-          id: true,
+src/modules/website/website-verification/website-verification.service.ts-379-        },
+src/modules/website/website-verification/website-verification.service.ts-380-      });
+src/modules/website/website-verification/website-verification.service.ts-381-
+src/modules/website/website-verification/website-verification.service.ts-382-      if (existingPendingReview) {
+src/modules/website/website-verification/website-verification.service.ts-383-        throw new BadRequestException(
+src/modules/website/website-verification/website-verification.service.ts-384-          'A manual review request is already pending',
+--
+src/modules/website/website-verification/website-verification.service.ts-399-      });
+src/modules/website/website-verification/website-verification.service.ts-400-
+src/modules/website/website-verification/website-verification.service.ts-401-      if (!failedVerification) {
+src/modules/website/website-verification/website-verification.service.ts-402-        throw new BadRequestException('Failed verification request not found');
+src/modules/website/website-verification/website-verification.service.ts-403-      }
+src/modules/website/website-verification/website-verification.service.ts-404-
+src/modules/website/website-verification/website-verification.service.ts-405-      const verification = await tx.websiteVerification.create({
+src/modules/website/website-verification/website-verification.service.ts-406-        data: {
+src/modules/website/website-verification/website-verification.service.ts-407-          websiteId: website.id,
+src/modules/website/website-verification/website-verification.service.ts-408-          type: failedVerification.type,
+src/modules/website/website-verification/website-verification.service.ts:409:          status: 'REQUESTED_FOR_MANUAL_REVIEW',
+src/modules/website/website-verification/website-verification.service.ts-410-          requestedByUserId: userId,
+src/modules/website/website-verification/website-verification.service.ts-411-        },
+src/modules/website/website-verification/website-verification.service.ts-412-      });
+src/modules/website/website-verification/website-verification.service.ts-413-
+src/modules/website/website-verification/website-verification.service.ts-414-      await tx.website.update({
+src/modules/website/website-verification/website-verification.service.ts-415-        where: { id: website.id },
+src/modules/website/website-verification/website-verification.service.ts-416-        data: {
+src/modules/website/website-verification/website-verification.service.ts-417-          verificationStatus: 'PENDING',
+src/modules/website/website-verification/website-verification.service.ts-418-          latestVerificationId: verification.id,
+src/modules/website/website-verification/website-verification.service.ts-419-        },
+--
+src/modules/website/website-verification/website-verification-dns.service.ts-64-
+src/modules/website/website-verification/website-verification-dns.service.ts-65-    let records: string[] | undefined;
+src/modules/website/website-verification/website-verification-dns.service.ts-66-    let isValid = false;
+src/modules/website/website-verification/website-verification-dns.service.ts-67-    let fetchError: Error | undefined;
+src/modules/website/website-verification/website-verification-dns.service.ts-68-
+src/modules/website/website-verification/website-verification-dns.service.ts-69-    const result = await this.prisma.$transaction(async (tx) => {
+src/modules/website/website-verification/website-verification-dns.service.ts-70-      const existing = await tx.websiteVerification.findFirst({
+src/modules/website/website-verification/website-verification-dns.service.ts-71-        where: {
+src/modules/website/website-verification/website-verification-dns.service.ts-72-          websiteId,
+src/modules/website/website-verification/website-verification-dns.service.ts-73-          status: {
+src/modules/website/website-verification/website-verification-dns.service.ts:74:            in: ['PENDING', 'REQUESTED_FOR_MANUAL_REVIEW'],
+src/modules/website/website-verification/website-verification-dns.service.ts-75-          },
+src/modules/website/website-verification/website-verification-dns.service.ts-76-        },
+src/modules/website/website-verification/website-verification-dns.service.ts-77-      });
+src/modules/website/website-verification/website-verification-dns.service.ts-78-
+src/modules/website/website-verification/website-verification-dns.service.ts-79-      if (existing) {
+src/modules/website/website-verification/website-verification-dns.service.ts-80-        throw new BadRequestException(
+src/modules/website/website-verification/website-verification-dns.service.ts-81-          'A verification request is already pending',
+src/modules/website/website-verification/website-verification-dns.service.ts-82-        );
+src/modules/website/website-verification/website-verification-dns.service.ts-83-      }
+src/modules/website/website-verification/website-verification-dns.service.ts-84-
+--
+src/modules/admin/admin-dashboard/admin-dashboard.service.ts-237-        where: {
+src/modules/admin/admin-dashboard/admin-dashboard.service.ts-238-          isDeleted: false,
+src/modules/admin/admin-dashboard/admin-dashboard.service.ts-239-          createdAt,
+src/modules/admin/admin-dashboard/admin-dashboard.service.ts-240-        },
+src/modules/admin/admin-dashboard/admin-dashboard.service.ts-241-      }),
+src/modules/admin/admin-dashboard/admin-dashboard.service.ts-242-    ]);
+src/modules/admin/admin-dashboard/admin-dashboard.service.ts-243-
+src/modules/admin/admin-dashboard/admin-dashboard.service.ts-244-    const statusCounts = this.toCountMap(statusRows, 'verificationStatus');
+src/modules/admin/admin-dashboard/admin-dashboard.service.ts-245-    const pending =
+src/modules/admin/admin-dashboard/admin-dashboard.service.ts-246-      (statusCounts.PENDING ?? 0) +
+src/modules/admin/admin-dashboard/admin-dashboard.service.ts:247:      (statusCounts.REQUESTED_FOR_MANUAL_REVIEW ?? 0) +
+src/modules/admin/admin-dashboard/admin-dashboard.service.ts-248-      (statusCounts.APPEALED ?? 0);
+src/modules/admin/admin-dashboard/admin-dashboard.service.ts-249-
+src/modules/admin/admin-dashboard/admin-dashboard.service.ts-250-    return {
+src/modules/admin/admin-dashboard/admin-dashboard.service.ts-251-      verified: statusCounts.VERIFIED ?? 0,
+src/modules/admin/admin-dashboard/admin-dashboard.service.ts-252-      pending,
+src/modules/admin/admin-dashboard/admin-dashboard.service.ts-253-      flagged,
+src/modules/admin/admin-dashboard/admin-dashboard.service.ts-254-      failed: statusCounts.VERIFICATION_FAILED ?? 0,
+src/modules/admin/admin-dashboard/admin-dashboard.service.ts-255-      rejected: statusCounts.REJECTED ?? 0,
+src/modules/admin/admin-dashboard/admin-dashboard.service.ts-256-      newWebsitesInRange,
+src/modules/admin/admin-dashboard/admin-dashboard.service.ts-257-    };
+--
+src/modules/admin/admin-dashboard/admin-dashboard.service.ts-459-          note: true,
+src/modules/admin/admin-dashboard/admin-dashboard.service.ts-460-          createdAt: true,
+src/modules/admin/admin-dashboard/admin-dashboard.service.ts-461-          messageId: true,
+src/modules/admin/admin-dashboard/admin-dashboard.service.ts-462-        },
+src/modules/admin/admin-dashboard/admin-dashboard.service.ts-463-      }),
+src/modules/admin/admin-dashboard/admin-dashboard.service.ts-464-      this.prisma.websiteVerification.findMany({
+src/modules/admin/admin-dashboard/admin-dashboard.service.ts-465-        where: {
+src/modules/admin/admin-dashboard/admin-dashboard.service.ts-466-          status: {
+src/modules/admin/admin-dashboard/admin-dashboard.service.ts-467-            in: [
+src/modules/admin/admin-dashboard/admin-dashboard.service.ts-468-              WebsiteVerificationStatus.VERIFICATION_FAILED,
+src/modules/admin/admin-dashboard/admin-dashboard.service.ts:469:              WebsiteVerificationStatus.REQUESTED_FOR_MANUAL_REVIEW,
+src/modules/admin/admin-dashboard/admin-dashboard.service.ts-470-              WebsiteVerificationStatus.REJECTED,
+src/modules/admin/admin-dashboard/admin-dashboard.service.ts-471-            ],
+src/modules/admin/admin-dashboard/admin-dashboard.service.ts-472-          },
+src/modules/admin/admin-dashboard/admin-dashboard.service.ts-473-          createdAt,
+src/modules/admin/admin-dashboard/admin-dashboard.service.ts-474-        },
+src/modules/admin/admin-dashboard/admin-dashboard.service.ts-475-        orderBy: { createdAt: 'desc' },
+src/modules/admin/admin-dashboard/admin-dashboard.service.ts-476-        take: 5,
+src/modules/admin/admin-dashboard/admin-dashboard.service.ts-477-        select: {
+src/modules/admin/admin-dashboard/admin-dashboard.service.ts-478-          id: true,
+src/modules/admin/admin-dashboard/admin-dashboard.service.ts-479-          status: true,
+--
+src/modules/admin/admin-dashboard/admin-dashboard.service.ts-516-        where: {
+src/modules/admin/admin-dashboard/admin-dashboard.service.ts-517-          status: MessageReportStatus.PENDING,
+src/modules/admin/admin-dashboard/admin-dashboard.service.ts-518-          createdAt,
+src/modules/admin/admin-dashboard/admin-dashboard.service.ts-519-        },
+src/modules/admin/admin-dashboard/admin-dashboard.service.ts-520-      }),
+src/modules/admin/admin-dashboard/admin-dashboard.service.ts-521-      this.prisma.websiteVerification.count({
+src/modules/admin/admin-dashboard/admin-dashboard.service.ts-522-        where: {
+src/modules/admin/admin-dashboard/admin-dashboard.service.ts-523-          status: {
+src/modules/admin/admin-dashboard/admin-dashboard.service.ts-524-            in: [
+src/modules/admin/admin-dashboard/admin-dashboard.service.ts-525-              WebsiteVerificationStatus.VERIFICATION_FAILED,
+src/modules/admin/admin-dashboard/admin-dashboard.service.ts:526:              WebsiteVerificationStatus.REQUESTED_FOR_MANUAL_REVIEW,
+src/modules/admin/admin-dashboard/admin-dashboard.service.ts-527-              WebsiteVerificationStatus.REJECTED,
+src/modules/admin/admin-dashboard/admin-dashboard.service.ts-528-            ],
+src/modules/admin/admin-dashboard/admin-dashboard.service.ts-529-          },
+src/modules/admin/admin-dashboard/admin-dashboard.service.ts-530-          createdAt,
+src/modules/admin/admin-dashboard/admin-dashboard.service.ts-531-        },
+src/modules/admin/admin-dashboard/admin-dashboard.service.ts-532-      }),
+src/modules/admin/admin-dashboard/admin-dashboard.service.ts-533-      this.prisma.placementTask.count({
+src/modules/admin/admin-dashboard/admin-dashboard.service.ts-534-        where: {
+src/modules/admin/admin-dashboard/admin-dashboard.service.ts-535-          lifecycleStatus: TaskStatus.DISPUTED,
+src/modules/admin/admin-dashboard/admin-dashboard.service.ts-536-          createdAt,
+
+=== SCREENSHOT RESPONSE AND READ-BACK SHAPES ===
+17-const WEBSITE_VERIFICATION_CONFIG_ID = 'WEBSITE_VERIFICATION_CONFIG';
+18-
+19-@ApiTags('Website Verification')
+20-@Injectable()
+21-export class WebsiteVerificationService {
+22-  constructor(
+23-    private readonly prisma: PrismaService,
+24-    private readonly s3: AwsS3Service,
+25-  ) {}
+26-
+27-  async requestScreenshotVerification(
+28-    userId: string,
+29-    payload: VerifyWebsiteByScreenshotDto,
+30-  ) {
+31:    const screenshotImageKey = payload.screenshotImageKey?.trim();
+32:    if (!screenshotImageKey) {
+33:      throw new BadRequestException('screenshotImageKey is required');
+34-    }
+35-
+36:    if (!screenshotImageKey.startsWith('website-verification/')) {
+37-      throw new BadRequestException('Invalid screenshot image key');
+38-    }
+39-
+40-    return await this.prisma.$transaction(async (tx) => {
+41-      const website = await tx.website.findUnique({
+42-        where: { id: payload.websiteId },
+43-        select: {
+44-          id: true,
+45-          authorId: true,
+46-          verificationStatus: true,
+47-          isDeleted: true,
+48-        },
+49-      });
+50-
+--
+55-      if (website.authorId !== userId) {
+56-        throw new BadRequestException('Unauthorized');
+57-      }
+58-
+59-      if (website.verificationStatus === 'VERIFIED') {
+60-        throw new BadRequestException('Website already verified');
+61-      }
+62-
+63-      // ⚡ DB enforces uniqueness now → no race condition possible
+64-      const verification = await tx.websiteVerification.create({
+65-        data: {
+66-          websiteId: website.id,
+67-          type: 'SCREENSHOT_URL',
+68-          status: 'REQUESTED_FOR_MANUAL_REVIEW',
+69:          screenshotImageKey,
+70-          requestedByUserId: userId,
+71-        },
+72-      });
+73-
+74-      await tx.website.update({
+75-        where: { id: website.id },
+76-        data: {
+77-          verificationStatus: 'PENDING',
+78-          latestVerificationId: verification.id,
+79-        },
+80-      });
+81-
+82-      return sendResponse('Screenshot verification submitted for review', {
+83-        websiteId: website.id,
+84-        websiteVerificationId: verification.id,
+85-      });
+86-    });
+87-  }
+88-
+89:  async seeVerificationDetails(verificationId: string, userId: string) {
+90-    const verification = await this.prisma.websiteVerification.findFirst({
+91-      where: {
+92-        id: verificationId,
+93-        requestedByUserId: userId,
+94-      },
+95-
+96-      select: {
+97-        id: true,
+98-        createdAt: true,
+99-        websiteId: true,
+100-        status: true,
+101-        type: true,
+102:        screenshotImageKey: true,
+103-        rejectReason: true,
+104-        website: {
+105-          select: {
+106-            id: true,
+107-            name: true,
+108-            logoKey: true,
+109-            websiteUrl: true,
+110-            verificationStatus: true,
+111-            verifiedAt: true,
+112-            verifiedMethod: true,
+113-          },
+114-        },
+115-      },
+116-    });
+117-
+118-    if (!verification) {
+119-      throw new NotFoundException('Verification not found');
+120-    }
+121-
+122-    const [screenshotUrl, logoUrl] = await Promise.all([
+123:      verification.screenshotImageKey
+124-        ? this.s3
+125:            .getDownloadUrl(verification.screenshotImageKey)
+126-            .then((r) => r.downloadUrl)
+127-        : null,
+128-
+129-      verification.website.logoKey
+130-        ? this.s3
+131-            .getDownloadUrl(verification.website.logoKey)
+132-            .then((r) => r.downloadUrl)
+133-        : null,
+134-    ]);
+135-
+136:    const { screenshotImageKey, website, ...rest } = verification;
+137-
+138-    return {
+139-      ...rest,
+140-
+141-      screenshotUrl,
+142-
+143-      website: {
+144-        ...website,
+145-        logoUrl,
+146-      },
+147-    };
+148-  }
+149-
+150:  async getMyVerificationRequests(
+151-    userId: string,
+152-    search?: string,
+153-    page = 1,
+154-    limit = 10,
+155-    filter?: {
+156-      type?: WebsiteVerificationType;
+157-      status?: WebsiteVerificationStatus;
+158-    },
+159-  ) {
+160-    limit = Math.min(limit, 50);
+161-
+162-    const skip = (page - 1) * limit;
+163-
+164-    const normalizedSearch = search?.trim();
+--
+203-          where: filteredWhere,
+204-
+205-          skip,
+206-          take: limit,
+207-
+208-          orderBy: {
+209-            createdAt: 'desc',
+210-          },
+211-
+212-          select: {
+213-            id: true,
+214-            status: true,
+215-            type: true,
+216-            createdAt: true,
+217:            screenshotImageKey: true,
+218-            website: {
+219-              select: {
+220-                id: true,
+221-                name: true,
+222-                websiteUrl: true,
+223-                logoKey: true,
+224-                verificationStatus: true,
+225-                verifiedMethod: true,
+226-              },
+227-            },
+228-          },
+229-        }),
+230-
+231-        this.prisma.websiteVerification.count({
+232-          where: filteredWhere,
+233-        }),
+234-
+235-        this.prisma.websiteVerification.count({
+236-          where: baseWhere,
+237-        }),
+238-      ]);
+239-
+240-    // ✅ batch resolve all assets in parallel
+241-    const data = await Promise.all(
+242-      verifications.map(async (v) => {
+243-        const [screenshotUrl, logoUrl] = await Promise.all([
+244:          v.screenshotImageKey
+245-            ? this.s3
+246:                .getDownloadUrl(v.screenshotImageKey)
+247-                .then((r) => r.downloadUrl)
+248-            : null,
+249-
+250-          v.website?.logoKey
+251-            ? this.s3
+252-                .getDownloadUrl(v.website.logoKey)
+253-                .then((r) => r.downloadUrl)
+254-            : null,
+255-        ]);
+256-
+257:        const { screenshotImageKey, website, ...rest } = v;
+258-
+259-        return {
+260-          ...rest,
+261-
+262-          screenshotUrl,
+263-
+264-          website: {
+265-            ...website,
+266-            logoUrl,
+267-          },
+268-        };
+269-      }),
+270-    );
+271-
+272:    return sendResponse('Verification requests fetched successfully', {
+273-      data,
+274-
+275-      meta: {
+276-        page,
+277-        limit,
+278-        filteredCount,
+279-        totalCount,
+280-        totalPages: Math.ceil(filteredCount / limit),
+281-        hasNextPage: page * limit < filteredCount,
+282-        hasPreviousPage: page > 1,
+283-      },
+284-    });
+285-  }
+286-
+
+=== RELEVANT COMMITTED HISTORY ===
+744a431 (marketplace-phase-8) complete previous marketplace phase
+18766d6 add pre-defind url
+d2f2647 Website Verification email template added and bugs modify
+871ed57  Updated credit +  swagger auth issues fixed
+006965b fix s3
+bede5ce refractor to upload file
+c8873d5 fix s3 for verification
+b42872b replace cloudinary with s3
+2cbcd12 fix nestjs error
+9f8ee4f dns verification
+48b0555 html meta tag validation
+a02fd50 meta tag
+
+=== CURRENT WORKING TREE ===
+ M src/modules/admin/admin-marketplace-config/admin-marketplace-config.controller.ts
+ M src/modules/admin/admin-marketplace-override/admin-marketplace-override.controller.ts
+ M src/modules/admin/admin-marketplace-override/dto/admin-marketplace-override.dto.ts
+ M src/modules/task/market-algoritm/marketplace-override.service.ts
+ M src/modules/task/marketplace-maintenance/marketplace-maintenance.worker.spec.ts
+ M src/modules/task/provider-task/provider-task.controller.ts
+ M src/modules/website/dto/create-website.dto.ts
+ M src/modules/website/website-verification/website-verification.service.ts
+ M test/reset-marketplace-e2e.ts
+ M tsconfig.build.json
+ M tsconfig.json
+?? docker-compose.dev.yml
+?? docs/marketplace-algorithm/
+?? docs/marketplace-testing.zip
+?? marketplace-admin-auth-inspection.txt
+?? marketplace-admin-create-user-inspection.txt
+?? marketplace-auth-contract-exact.txt
+?? marketplace-auth-login-inspection.txt
+?? marketplace-backend-evidence.zip
+?? marketplace-credit-inspection.txt
+?? marketplace-google-fixed-user-policy-inspection.txt
+?? marketplace-logout-inspection.txt
+?? marketplace-playwright-exit-inspection.txt
+?? marketplace-public-registration-contract.txt
+?? marketplace-registration-mail-safety-inspection.txt
+?? marketplace-tc-wf-005-artifact-inspection.txt
+?? marketplace-tc-wf-006-inspection.txt
+?? marketplace-tc-wf-007-inspection.txt
+?? marketplace-tc-wf-007-test-insertion-inspection.txt
+?? marketplace-tc-wf-008-inspection.txt
+?? marketplace-tc-wf-008-taxonomy-inspection.txt
+?? marketplace-tc-wf-009-inspection.txt
+?? marketplace-tc-wf-009-update-flow-inspection.txt
+?? marketplace-tc-wf-010-inspection.txt
+?? marketplace-tc-wf-011-final-diff.txt
+?? marketplace-tc-wf-011-implementation-gap-inspection.txt
+?? marketplace-tc-wf-011-inspection.txt
+?? marketplace-tc-wf-012-implementation-inspection.txt
+?? marketplace-tc-wf-012-inspection.txt
+?? marketplace-tc-wf-012-ssh-auth-inspection.txt
+?? marketplace-tc-wf-013-implementation-inspection.txt
+?? marketplace-tc-wf-013-inspection.txt
+?? src/modules/admin/admin-marketplace-override/admin-marketplace-override.controller.spec.ts
+?? src/modules/admin/admin-marketplace-override/dto/admin-marketplace-override.dto.spec.ts
+?? src/modules/task/market-algoritm/marketplace-override.service.spec.ts
+?? src/modules/task/market-algoritm/run-marketplace-e2e.spec.ts
+?? src/modules/task/provider-task/dto/get-provider-opportunities-query.dto.ts
+?? src/modules/task/provider-task/provider-task.controller.spec.ts
+?? src/modules/task/provider-task/provider-task.service.spec.ts
+
+=== REPORT END ===

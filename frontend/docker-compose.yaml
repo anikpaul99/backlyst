@@ -1,0 +1,12 @@
+services:
+  frontend:
+    platform: linux/amd64
+    image: softvence/backlystapp-frontend:latest
+    container_name: backlyst-frontend
+    build:
+      context: ./
+      dockerfile: Dockerfile
+    restart: always
+    ports:
+      - "3000:3000"
+

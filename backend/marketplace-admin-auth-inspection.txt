@@ -1,0 +1,1202 @@
+=== USER ROLE ENUM ===
+enum UserRole {
+  ADMIN
+  USER
+}
+
+=== ADMIN GUARD AND DECORATOR FILES ===
+src/common/guards/auth/admin.guard.ts
+src/modules/auth/auth.controller.ts
+
+----- src/common/guards/auth/admin.guard.ts -----
+import { applyDecorators, UseGuards } from '@nestjs/common';
+import { JwtAuthGuard } from 'src/modules/auth/guards/jwt-auth.guard';
+import { RolesGuard } from 'src/modules/auth/guards/roles.guard';
+import { Roles } from 'src/modules/auth/decorators/roles.decorator';
+import { UserRole } from '@prisma/client';
+
+export function AdminGuard() {
+  return applyDecorators(
+    Roles(UserRole.ADMIN),
+    UseGuards(JwtAuthGuard, RolesGuard),
+  );
+}
+
+----- src/modules/auth/auth.controller.ts -----
+import {
+  BadRequestException,
+  Body,
+  Controller,
+  Delete,
+  ForbiddenException,
+  Get,
+  Headers,
+  Patch,
+  Post,
+  Param,
+  Req,
+  Res,
+  UseGuards,
+} from '@nestjs/common';
+import { AuthService } from './auth.service';
+import { CreateUserByAdminDto, CreateUserDto } from './dto/create-user.dto';
+import { VerifyOtpDto } from './dto/verify-otp.dto';
+import { LoginDto } from './dto/login.dto';
+import { CurrentUser } from 'src/common/decorator/current-user.decorator';
+import { UserGuard } from 'src/common/guards/auth/user.guard';
+import { AdminGuard } from 'src/common/guards/auth/admin.guard';
+import { ResendRegistrationVerifyOtpDto } from './dto/resendRegistrationVerifyOtp.dto';
+import {
+  ChangePasswordDto,
+  VerifyForgottenPasswordOtpDto,
+} from './dto/change-password.dto';
+import { ForgottenPasswordDto } from './dto/forgotten-password.dto';
+import { ApiBearerAuth, ApiOperation } from '@nestjs/swagger';
+import { PasswordService } from './password.service';
+import type { Request, Response } from 'express';
+import { AuthGuard } from '@nestjs/passport';
+import { GoogleAuthService } from './google-auth.service';
+import { ConfigService } from '@nestjs/config';
+import { TempPasswordResetDto } from './dto/temp-password-reset.dto';
+
+@Controller('auth')
+export class AuthController {
+  constructor(
+    private readonly authService: AuthService,
+    private readonly passwordService: PasswordService,
+    private readonly googleAuthService: GoogleAuthService,
+    private readonly config: ConfigService,
+  ) {}
+
+  @Post('register')
+  @ApiOperation({
+    summary: 'Register user',
+    description:
+      'Creates a new user and sends an OTP to the provided email address.',
+    security: [],
+  })
+  async create(@Body() payload: CreateUserDto) {
+    return this.authService.create(payload);
+  }
+
+  @Post('/verify-register-otp')
+  @ApiOperation({
+    summary: 'Verify registration OTP',
+    description:
+      'Verifies the OTP sent to the user email and returns an access token for authentication.',
+    security: [],
+  })
+  verifyRegisterOtp(@Body() payload: VerifyOtpDto) {
+    return this.authService.verifyRegisterOtp(payload);
+  }
+
+  @Post('/login')
+  @ApiOperation({
+    summary: 'Login user',
+    description:
+      'Authenticates the user using email and password, and returns an access token.',
+    security: [],
+  })
+  login(@Body() payload: LoginDto, @Req() req: Request) {
+    return this.authService.login(payload, req);
+  }
+
+  @UserGuard()
+  @Get('me')
+  @ApiBearerAuth('access_token')
+  @ApiOperation({
+    summary: 'Get current user',
+    description:
+      'Returns the authenticated user information using the access token.',
+  })
+  me(@CurrentUser('id') userId: string) {
+    return this.authService.getMe(userId);
+  }
+
+  @UserGuard()
+  @Get('dashboard-statics')
+  @ApiBearerAuth('access_token')
+  @ApiOperation({
+    summary: 'Get dashboard statistics',
+    description:
+      'Returns user-related timestamps including registration time, last login time, and last password change time.',
+  })
+  dashboardStatics(@CurrentUser('id') userId: string) {
+    return this.authService.getStatics(userId);
+  }
+
+  @AdminGuard()
+  @Post('admin-create-user')
+  @ApiBearerAuth('access_token')
+  @ApiOperation({
+    summary: 'Admin create user',
+    description:
+      'Creates a new user directly by an admin without OTP verification.',
+  })
+  adminCreateUser(@Body() payload: CreateUserByAdminDto) {
+    return this.authService.createUserWithoutOtp(payload);
+  }
+
+  @Post('/resend-register-otp')
+  @ApiOperation({
+    summary: 'Resend registration OTP',
+    description:
+      'Resends a new OTP to the user email for completing registration verification.',
+    security: [],
+  })
+  resendRegistrationVerifyOtp(@Body() payload: ResendRegistrationVerifyOtpDto) {
+    return this.authService.resendRegistrationVerifyOtp(payload.email);
+  }
+
+  @UserGuard()
+  @Patch('/change-password')
+  @ApiBearerAuth('access_token')
+  @ApiOperation({
+    summary: 'Change password',
+    description:
+      'Allows an authenticated user to change their password using the current access token.',
+  })
+  changePassword(
+    @Body() payload: ChangePasswordDto,
+    @CurrentUser('email') email: string,
+  ) {
+    return this.passwordService.changePassword(payload, email);
+  }
+
+  @Post('/forgotten-password')
+  @ApiOperation({
+    summary: 'Step 1 - Request password reset OTP',
+    description: `
+  Initiates the password reset process.
+
+  Flow:
+    1. User submits email
+    2. System generates OTP
+    3. OTP is sent to user email
+    4. OTP is valid for 10 minutes
+  `,
+    security: [],
+  })
+  forgottenPassword(@Body() payload: ForgottenPasswordDto) {
+    return this.passwordService.forgottenPassword(payload.email);
+  }
+
+  @Post('/verify-forgotten-password-otp')
+  @ApiOperation({
+    summary: 'Step 2 - Verify OTP and reset password',
+    description: `
+      Completes password reset process.
+
+Flow:
+1. User submits email + OTP + new password
+2. System verifies OTP and expiry
+3. If valid → password is updated
+4. OTP is cleared from database
+
+Result:
+- Password is successfully changed
+- User can now login with new password
+  `,
+    security: [],
+  })
+  verifyForgottenPasswordOtp(@Body() payload: VerifyForgottenPasswordOtpDto) {
+    return this.passwordService.verifyForgottenPasswordOtp(payload);
+  }
+
+  @Post('/temp-password-reset')
+  @ApiOperation({
+    summary: 'Temporary password reset recovery endpoint',
+    description:
+      'Temporary recovery endpoint for non-production/emergency use. Requires x-temp-password-reset-secret header. No access token or old password is required.',
+    security: [],
+  })
+  tempPasswordReset(
+    @Body() payload: TempPasswordResetDto,
+    @Headers('x-temp-password-reset-secret') secret?: string,
+  ) {
+    if (this.config.get<string>('NODE_ENV') === 'production') {
+      throw new ForbiddenException(
+        'Temporary password reset is disabled in production',
+      );
+    }
+
+    const configuredSecret = this.config.get<string>(
+      'TEMP_PASSWORD_RESET_SECRET',
+    );
+
+    if (!configuredSecret) {
+      throw new BadRequestException(
+        'TEMP_PASSWORD_RESET_SECRET is not configured',
+      );
+    }
+
+    if (!secret || secret !== configuredSecret) {
+      throw new ForbiddenException('Invalid temporary password reset secret');
+    }
+
+    return this.passwordService.tempResetPassword(payload);
+  }
+
+  @UserGuard()
+  @Post('/logout')
+  @ApiBearerAuth('access_token')
+  @ApiOperation({
+    summary: 'Logout user',
+    description:
+      'Logs out the authenticated user by invalidating the current session.',
+  })
+  logOut(
+    @CurrentUser('id') userId: string,
+    @CurrentUser('sessionId') sessionId: string,
+  ) {
+    return this.authService.logOut(userId, sessionId);
+  }
+
+  @UserGuard()
+  @Post('/logout-all')
+  @ApiBearerAuth('access_token')
+  @ApiOperation({
+    summary: 'Logout from all devices',
+    description:
+      'Logs out the authenticated user from all active sessions/devices.',
+  })
+  logOutAllDevices(@CurrentUser('id') userId: string) {
+    return this.authService.logOutAllDevices(userId);
+  }
+
+=== ADMIN ROLE USAGE ===
+src/modules/legal-doc/legal-doc.controller.ts-31-@Controller('legal-docs')
+src/modules/legal-doc/legal-doc.controller.ts-32-export class LegalDocController {
+src/modules/legal-doc/legal-doc.controller.ts-33-  constructor(private readonly legalDocService: LegalDocService) {}
+src/modules/legal-doc/legal-doc.controller.ts-34-
+src/modules/legal-doc/legal-doc.controller.ts-35-  // ========================
+src/modules/legal-doc/legal-doc.controller.ts-36-  // CREATE LEGAL DOC VERSION (ADMIN)
+src/modules/legal-doc/legal-doc.controller.ts-37-  // ========================
+src/modules/legal-doc/legal-doc.controller.ts-38-  @Post()
+src/modules/legal-doc/legal-doc.controller.ts:39:  @AdminGuard()
+src/modules/legal-doc/legal-doc.controller.ts-40-  @ApiTags('Legal Docs - Admin')
+src/modules/legal-doc/legal-doc.controller.ts-41-  @ApiOperation({
+src/modules/legal-doc/legal-doc.controller.ts-42-    summary: 'Create a new legal document version',
+src/modules/legal-doc/legal-doc.controller.ts-43-    description:
+src/modules/legal-doc/legal-doc.controller.ts-44-      'Creates a legal document if not exists and adds a new version under it. Version is initially inactive.',
+src/modules/legal-doc/legal-doc.controller.ts-45-  })
+src/modules/legal-doc/legal-doc.controller.ts-46-  @ApiBody({
+src/modules/legal-doc/legal-doc.controller.ts-47-    type: CreateLegalDocVersionDto,
+--
+src/modules/legal-doc/legal-doc.controller.ts-113-  ) {
+src/modules/legal-doc/legal-doc.controller.ts-114-    return this.legalDocService.acceptActiveDocument(userId, type);
+src/modules/legal-doc/legal-doc.controller.ts-115-  }
+src/modules/legal-doc/legal-doc.controller.ts-116-
+src/modules/legal-doc/legal-doc.controller.ts-117-  // ========================
+src/modules/legal-doc/legal-doc.controller.ts-118-  // ACTIVATE A VERSION (ADMIN)
+src/modules/legal-doc/legal-doc.controller.ts-119-  // ========================
+src/modules/legal-doc/legal-doc.controller.ts-120-  @Patch('versions/:id/activate')
+src/modules/legal-doc/legal-doc.controller.ts:121:  @AdminGuard()
+src/modules/legal-doc/legal-doc.controller.ts-122-  @ApiTags('Legal Docs - Admin')
+src/modules/legal-doc/legal-doc.controller.ts-123-  @ApiOperation({
+src/modules/legal-doc/legal-doc.controller.ts-124-    summary: 'Activate a legal document version',
+src/modules/legal-doc/legal-doc.controller.ts-125-    description:
+src/modules/legal-doc/legal-doc.controller.ts-126-      'Sets the selected version as active and deactivates all other versions under the same document. If a legal document id is provided, the latest version of that document is activated.',
+src/modules/legal-doc/legal-doc.controller.ts-127-  })
+src/modules/legal-doc/legal-doc.controller.ts-128-  async activateVersion(@Param('id') id: string) {
+src/modules/legal-doc/legal-doc.controller.ts-129-    return this.legalDocService.activateVersion(id);
+src/modules/legal-doc/legal-doc.controller.ts-130-  }
+src/modules/legal-doc/legal-doc.controller.ts-131-
+src/modules/legal-doc/legal-doc.controller.ts-132-  // ========================
+src/modules/legal-doc/legal-doc.controller.ts-133-  // DELETE VERSION (ADMIN)
+src/modules/legal-doc/legal-doc.controller.ts-134-  // ========================
+src/modules/legal-doc/legal-doc.controller.ts-135-  @Delete('versions/:id')
+src/modules/legal-doc/legal-doc.controller.ts:136:  @AdminGuard()
+src/modules/legal-doc/legal-doc.controller.ts-137-  @ApiTags('Legal Docs - Admin')
+src/modules/legal-doc/legal-doc.controller.ts-138-  @ApiOperation({
+src/modules/legal-doc/legal-doc.controller.ts-139-    summary: 'Delete a legal document version',
+src/modules/legal-doc/legal-doc.controller.ts-140-    description:
+src/modules/legal-doc/legal-doc.controller.ts-141-      'Deletes a version if it is not active. Active versions cannot be deleted.',
+src/modules/legal-doc/legal-doc.controller.ts-142-  })
+src/modules/legal-doc/legal-doc.controller.ts-143-  async deleteVersionById(@Param('id') versionId: string) {
+src/modules/legal-doc/legal-doc.controller.ts-144-    return this.legalDocService.deleteVersionById(versionId);
+--
+src/modules/legal-doc/legal-doc.controller.ts-171-  async getLegalDocById(@Param('id') id: string) {
+src/modules/legal-doc/legal-doc.controller.ts-172-    return this.legalDocService.getLegalDocById(id);
+src/modules/legal-doc/legal-doc.controller.ts-173-  }
+src/modules/legal-doc/legal-doc.controller.ts-174-
+src/modules/legal-doc/legal-doc.controller.ts-175-  // ========================
+src/modules/legal-doc/legal-doc.controller.ts-176-  // LIST ALL DOCUMENTS (ADMIN)
+src/modules/legal-doc/legal-doc.controller.ts-177-  // ========================
+src/modules/legal-doc/legal-doc.controller.ts-178-  // @Get()
+src/modules/legal-doc/legal-doc.controller.ts:179:  // @AdminGuard()
+src/modules/legal-doc/legal-doc.controller.ts-180-  // @ApiTags('Legal Docs - Admin')
+src/modules/legal-doc/legal-doc.controller.ts-181-  // @ApiOperation({
+src/modules/legal-doc/legal-doc.controller.ts-182-  //   summary: 'List all legal documents',
+src/modules/legal-doc/legal-doc.controller.ts-183-  //   description:
+src/modules/legal-doc/legal-doc.controller.ts-184-  //     'Returns paginated legal documents with optional filters (type, active state, search).',
+src/modules/legal-doc/legal-doc.controller.ts-185-  // })
+src/modules/legal-doc/legal-doc.controller.ts-186-  // async getAllLegalDocs(
+src/modules/legal-doc/legal-doc.controller.ts-187-  //   @Query('search') search?: string,
+--
+src/modules/legal-doc/legal-doc.controller.ts-194-  // ) {
+src/modules/legal-doc/legal-doc.controller.ts-195-  //   return this.legalDocService.getAllLegalDocs(search, page, limit, {
+src/modules/legal-doc/legal-doc.controller.ts-196-  //     type,
+src/modules/legal-doc/legal-doc.controller.ts-197-  //     isActive,
+src/modules/legal-doc/legal-doc.controller.ts-198-  //   });
+src/modules/legal-doc/legal-doc.controller.ts-199-  // }
+src/modules/legal-doc/legal-doc.controller.ts-200-
+src/modules/legal-doc/legal-doc.controller.ts-201-  @Get()
+src/modules/legal-doc/legal-doc.controller.ts:202:  @AdminGuard()
+src/modules/legal-doc/legal-doc.controller.ts-203-  @ApiTags('Legal Docs - Admin')
+src/modules/legal-doc/legal-doc.controller.ts-204-  @ApiOperation({
+src/modules/legal-doc/legal-doc.controller.ts-205-    summary: 'Admin list legal documents',
+src/modules/legal-doc/legal-doc.controller.ts-206-    description:
+src/modules/legal-doc/legal-doc.controller.ts-207-      'Returns paginated legal documents with active version, latest version, total versions, and optional filters.',
+src/modules/legal-doc/legal-doc.controller.ts-208-  })
+src/modules/legal-doc/legal-doc.controller.ts-209-  @ApiQuery({ name: 'search', required: false, type: String })
+src/modules/legal-doc/legal-doc.controller.ts-210-  @ApiQuery({ name: 'page', required: false, type: Number, example: 1 })
+--
+src/modules/messaging/messaging.controller.ts-149-      req.user.id,
+src/modules/messaging/messaging.controller.ts-150-      recipientId,
+src/modules/messaging/messaging.controller.ts-151-      taskId,
+src/modules/messaging/messaging.controller.ts-152-      cursor,
+src/modules/messaging/messaging.controller.ts-153-      limit ? Number(limit) : undefined,
+src/modules/messaging/messaging.controller.ts-154-    );
+src/modules/messaging/messaging.controller.ts-155-  }
+src/modules/messaging/messaging.controller.ts-156-
+src/modules/messaging/messaging.controller.ts:157:  @AdminGuard()
+src/modules/messaging/messaging.controller.ts-158-  @Get('/admin/chat')
+src/modules/messaging/messaging.controller.ts-159-  @ApiOperation({
+src/modules/messaging/messaging.controller.ts-160-    summary: 'Admin: get chat between two users',
+src/modules/messaging/messaging.controller.ts-161-    description:
+src/modules/messaging/messaging.controller.ts-162-      'Admin-only endpoint. Supports sender/receiver by user id or email, with optional taskId for task-context chat.',
+src/modules/messaging/messaging.controller.ts-163-  })
+src/modules/messaging/messaging.controller.ts-164-  @ApiQuery({ name: 'senderId', required: false, type: String })
+src/modules/messaging/messaging.controller.ts-165-  @ApiQuery({ name: 'receiverId', required: false, type: String })
+--
+src/modules/messaging/messaging.controller.ts-326-    @Req() req: Request & { user: JwtPayload },
+src/modules/messaging/messaging.controller.ts-327-    @Param('messageId') messageId: string,
+src/modules/messaging/messaging.controller.ts-328-    @Body() body: ReportMessageDto,
+src/modules/messaging/messaging.controller.ts-329-  ) {
+src/modules/messaging/messaging.controller.ts-330-    const payload = await this.validateDto(ReportMessageDto, body);
+src/modules/messaging/messaging.controller.ts-331-    return this.messagingService.reportMessage(messageId, req.user.id, payload);
+src/modules/messaging/messaging.controller.ts-332-  }
+src/modules/messaging/messaging.controller.ts-333-
+src/modules/messaging/messaging.controller.ts:334:  @AdminGuard()
+src/modules/messaging/messaging.controller.ts-335-  @Get('/admin/registry')
+src/modules/messaging/messaging.controller.ts-336-  @ApiOperation({
+src/modules/messaging/messaging.controller.ts-337-    summary: 'Admin message registry list',
+src/modules/messaging/messaging.controller.ts-338-  })
+src/modules/messaging/messaging.controller.ts-339-  @ApiQuery({ name: 'recordType', required: false, type: String })
+src/modules/messaging/messaging.controller.ts-340-  @ApiQuery({ name: 'registryStatus', required: false, type: String })
+src/modules/messaging/messaging.controller.ts-341-  @ApiQuery({ name: 'contextType', required: false, type: String })
+src/modules/messaging/messaging.controller.ts-342-  @ApiQuery({ name: 'taskId', required: false, type: String })
+--
+src/modules/messaging/messaging.controller.ts-382-      reportCount,
+src/modules/messaging/messaging.controller.ts-383-      dateFrom,
+src/modules/messaging/messaging.controller.ts-384-      dateTo,
+src/modules/messaging/messaging.controller.ts-385-      page: page ? Number(page) : undefined,
+src/modules/messaging/messaging.controller.ts-386-      limit: limit ? Number(limit) : undefined,
+src/modules/messaging/messaging.controller.ts-387-    });
+src/modules/messaging/messaging.controller.ts-388-  }
+src/modules/messaging/messaging.controller.ts-389-
+src/modules/messaging/messaging.controller.ts:390:  @AdminGuard()
+src/modules/messaging/messaging.controller.ts-391-  @Get('/admin/registry/:id/evidence-pdf')
+src/modules/messaging/messaging.controller.ts-392-  @ApiOperation({
+src/modules/messaging/messaging.controller.ts-393-    summary: 'Admin download one message evidence PDF',
+src/modules/messaging/messaging.controller.ts-394-  })
+src/modules/messaging/messaging.controller.ts-395-  @ApiProduces('application/pdf')
+src/modules/messaging/messaging.controller.ts-396-  async downloadMessageEvidencePdf(
+src/modules/messaging/messaging.controller.ts-397-    @Param('id') id: string,
+src/modules/messaging/messaging.controller.ts-398-    @Res() res: Response,
+--
+src/modules/messaging/messaging.controller.ts-401-    res.setHeader('Content-Type', 'application/pdf');
+src/modules/messaging/messaging.controller.ts-402-    res.setHeader(
+src/modules/messaging/messaging.controller.ts-403-      'Content-Disposition',
+src/modules/messaging/messaging.controller.ts-404-      `attachment; filename="message-evidence-${id}.pdf"`,
+src/modules/messaging/messaging.controller.ts-405-    );
+src/modules/messaging/messaging.controller.ts-406-    res.send(buffer);
+src/modules/messaging/messaging.controller.ts-407-  }
+src/modules/messaging/messaging.controller.ts-408-
+src/modules/messaging/messaging.controller.ts:409:  @AdminGuard()
+src/modules/messaging/messaging.controller.ts-410-  @Patch('/admin/registry/:id/status')
+src/modules/messaging/messaging.controller.ts-411-  @ApiOperation({
+src/modules/messaging/messaging.controller.ts-412-    summary: 'Admin update message registry status',
+src/modules/messaging/messaging.controller.ts-413-  })
+src/modules/messaging/messaging.controller.ts-414-  async updateRegistryStatus(
+src/modules/messaging/messaging.controller.ts-415-    @Req() req: Request & { user: JwtPayload },
+src/modules/messaging/messaging.controller.ts-416-    @Param('id') id: string,
+src/modules/messaging/messaging.controller.ts-417-    @Body() body: UpdateMessageRegistryStatusDto,
+src/modules/messaging/messaging.controller.ts-418-  ) {
+src/modules/messaging/messaging.controller.ts-419-    const payload = await this.validateDto(
+src/modules/messaging/messaging.controller.ts-420-      UpdateMessageRegistryStatusDto,
+src/modules/messaging/messaging.controller.ts-421-      body,
+src/modules/messaging/messaging.controller.ts-422-    );
+src/modules/messaging/messaging.controller.ts-423-    return this.messagingService.updateRegistryStatus(id, req.user.id, payload);
+src/modules/messaging/messaging.controller.ts-424-  }
+src/modules/messaging/messaging.controller.ts-425-
+src/modules/messaging/messaging.controller.ts:426:  @AdminGuard()
+src/modules/messaging/messaging.controller.ts-427-  @Get('/admin/message-reports')
+src/modules/messaging/messaging.controller.ts-428-  @ApiOperation({
+src/modules/messaging/messaging.controller.ts-429-    summary: 'Admin message reports list',
+src/modules/messaging/messaging.controller.ts-430-  })
+src/modules/messaging/messaging.controller.ts-431-  @ApiQuery({ name: 'status', required: false, type: String })
+src/modules/messaging/messaging.controller.ts-432-  @ApiQuery({ name: 'reporterId', required: false, type: String })
+src/modules/messaging/messaging.controller.ts-433-  @ApiQuery({ name: 'messageId', required: false, type: String })
+src/modules/messaging/messaging.controller.ts-434-  @ApiQuery({ name: 'reason', required: false, type: String })
+--
+src/modules/messaging/messaging.controller.ts-456-      taskId,
+src/modules/messaging/messaging.controller.ts-457-      dateFrom,
+src/modules/messaging/messaging.controller.ts-458-      dateTo,
+src/modules/messaging/messaging.controller.ts-459-      page: page ? Number(page) : undefined,
+src/modules/messaging/messaging.controller.ts-460-      limit: limit ? Number(limit) : undefined,
+src/modules/messaging/messaging.controller.ts-461-    });
+src/modules/messaging/messaging.controller.ts-462-  }
+src/modules/messaging/messaging.controller.ts-463-
+src/modules/messaging/messaging.controller.ts:464:  @AdminGuard()
+src/modules/messaging/messaging.controller.ts-465-  @Delete('/admin/message-reports/:id')
+src/modules/messaging/messaging.controller.ts-466-  @ApiOperation({
+src/modules/messaging/messaging.controller.ts-467-    summary: 'Admin delete message report',
+src/modules/messaging/messaging.controller.ts-468-  })
+src/modules/messaging/messaging.controller.ts-469-  async deleteMessageReport(@Param('id') id: string) {
+src/modules/messaging/messaging.controller.ts-470-    return this.messagingService.deleteMessageReport(id);
+src/modules/messaging/messaging.controller.ts-471-  }
+src/modules/messaging/messaging.controller.ts-472-
+src/modules/messaging/messaging.controller.ts:473:  @AdminGuard()
+src/modules/messaging/messaging.controller.ts-474-  @Patch('/admin/message-reports/:id/review')
+src/modules/messaging/messaging.controller.ts-475-  @ApiOperation({
+src/modules/messaging/messaging.controller.ts-476-    summary: 'Admin review message report',
+src/modules/messaging/messaging.controller.ts-477-  })
+src/modules/messaging/messaging.controller.ts-478-  async reviewMessageReport(
+src/modules/messaging/messaging.controller.ts-479-    @Req() req: Request & { user: JwtPayload },
+src/modules/messaging/messaging.controller.ts-480-    @Param('id') id: string,
+src/modules/messaging/messaging.controller.ts-481-    @Body() body: ReviewMessageReportDto,
+--
+src/modules/subscription/admin-subscription/admin-subscription.controller.ts-7-} from '@nestjs/swagger';
+src/modules/subscription/admin-subscription/admin-subscription.controller.ts-8-import { AdminGuard } from 'src/common/guards/auth/admin.guard';
+src/modules/subscription/admin-subscription/admin-subscription.controller.ts-9-import { AdminSubscriptionService } from './admin-subscription.service';
+src/modules/subscription/admin-subscription/admin-subscription.controller.ts-10-import { ACCESS_TOKEN } from 'src/common/constants/auth.constants';
+src/modules/subscription/admin-subscription/admin-subscription.controller.ts-11-
+src/modules/subscription/admin-subscription/admin-subscription.controller.ts-12-@Controller('admin-subscription')
+src/modules/subscription/admin-subscription/admin-subscription.controller.ts-13-@ApiTags('Admin Subscription')
+src/modules/subscription/admin-subscription/admin-subscription.controller.ts-14-@ApiBearerAuth(ACCESS_TOKEN)
+src/modules/subscription/admin-subscription/admin-subscription.controller.ts:15:@AdminGuard()
+src/modules/subscription/admin-subscription/admin-subscription.controller.ts-16-export class AdminSubscriptionController {
+src/modules/subscription/admin-subscription/admin-subscription.controller.ts-17-  constructor(
+src/modules/subscription/admin-subscription/admin-subscription.controller.ts-18-    private readonly adminSubscriptionService: AdminSubscriptionService,
+src/modules/subscription/admin-subscription/admin-subscription.controller.ts-19-  ) {}
+src/modules/subscription/admin-subscription/admin-subscription.controller.ts-20-  @Get('all')
+src/modules/subscription/admin-subscription/admin-subscription.controller.ts-21-  @ApiOperation({
+src/modules/subscription/admin-subscription/admin-subscription.controller.ts-22-    summary: 'Get all subscriptions',
+src/modules/subscription/admin-subscription/admin-subscription.controller.ts-23-    description:
+--
+src/modules/task/admin-task/admin-task.controller.ts-24-
+src/modules/task/admin-task/admin-task.controller.ts-25-@Controller('admin-task')
+src/modules/task/admin-task/admin-task.controller.ts-26-@ApiTags('Tasks - Admin')
+src/modules/task/admin-task/admin-task.controller.ts-27-@ApiBearerAuth(ACCESS_TOKEN)
+src/modules/task/admin-task/admin-task.controller.ts-28-export class AdminTaskController {
+src/modules/task/admin-task/admin-task.controller.ts-29-  constructor(private readonly adminTaskService: AdminTaskService) {}
+src/modules/task/admin-task/admin-task.controller.ts-30-
+src/modules/task/admin-task/admin-task.controller.ts-31-  @Get('dashboard/oversight')
+src/modules/task/admin-task/admin-task.controller.ts:32:  @AdminGuard()
+src/modules/task/admin-task/admin-task.controller.ts-33-  @ApiBearerAuth(ACCESS_TOKEN)
+src/modules/task/admin-task/admin-task.controller.ts-34-  @ApiOperation({
+src/modules/task/admin-task/admin-task.controller.ts-35-    summary: 'Get admin task oversight dashboard',
+src/modules/task/admin-task/admin-task.controller.ts-36-    description:
+src/modules/task/admin-task/admin-task.controller.ts-37-      'Returns the task oversight summary card values for the admin dashboard, including total tasks created in range, unique involved users, and disputed task events.',
+src/modules/task/admin-task/admin-task.controller.ts-38-  })
+src/modules/task/admin-task/admin-task.controller.ts-39-  @ApiQuery({
+src/modules/task/admin-task/admin-task.controller.ts-40-    name: 'range',
+--
+src/modules/task/admin-task/admin-task.controller.ts-57-    example: '2026-06-30T23:59:59.999Z',
+src/modules/task/admin-task/admin-task.controller.ts-58-    description: 'Custom ISO end date. Overrides range when provided.',
+src/modules/task/admin-task/admin-task.controller.ts-59-  })
+src/modules/task/admin-task/admin-task.controller.ts-60-  getTaskOversightDashboard(@Query() query: GetAdminTaskDashboardQueryDto) {
+src/modules/task/admin-task/admin-task.controller.ts-61-    return this.adminTaskService.getTaskOversightDashboard(query);
+src/modules/task/admin-task/admin-task.controller.ts-62-  }
+src/modules/task/admin-task/admin-task.controller.ts-63-
+src/modules/task/admin-task/admin-task.controller.ts-64-  @Get('dashboard/lifecycle')
+src/modules/task/admin-task/admin-task.controller.ts:65:  @AdminGuard()
+src/modules/task/admin-task/admin-task.controller.ts-66-  @ApiBearerAuth(ACCESS_TOKEN)
+src/modules/task/admin-task/admin-task.controller.ts-67-  @ApiOperation({
+src/modules/task/admin-task/admin-task.controller.ts-68-    summary: 'Get admin task lifecycle dashboard',
+src/modules/task/admin-task/admin-task.controller.ts-69-    description:
+src/modules/task/admin-task/admin-task.controller.ts-70-      'Returns task lifecycle event totals for the admin dashboard, including created, accepted, completed, and disputed counts for the selected period.',
+src/modules/task/admin-task/admin-task.controller.ts-71-  })
+src/modules/task/admin-task/admin-task.controller.ts-72-  @ApiQuery({
+src/modules/task/admin-task/admin-task.controller.ts-73-    name: 'range',
+--
+src/modules/task/admin-task/admin-task.controller.ts-90-    example: '2026-06-30T23:59:59.999Z',
+src/modules/task/admin-task/admin-task.controller.ts-91-    description: 'Custom ISO end date. Overrides range when provided.',
+src/modules/task/admin-task/admin-task.controller.ts-92-  })
+src/modules/task/admin-task/admin-task.controller.ts-93-  getTaskLifecycleDashboard(@Query() query: GetAdminTaskDashboardQueryDto) {
+src/modules/task/admin-task/admin-task.controller.ts-94-    return this.adminTaskService.getTaskLifecycleDashboard(query);
+src/modules/task/admin-task/admin-task.controller.ts-95-  }
+src/modules/task/admin-task/admin-task.controller.ts-96-
+src/modules/task/admin-task/admin-task.controller.ts-97-  @Get('dashboard/lifecycle-panel')
+src/modules/task/admin-task/admin-task.controller.ts:98:  @AdminGuard()
+src/modules/task/admin-task/admin-task.controller.ts-99-  @ApiBearerAuth(ACCESS_TOKEN)
+src/modules/task/admin-task/admin-task.controller.ts-100-  @ApiOperation({
+src/modules/task/admin-task/admin-task.controller.ts-101-    summary: 'Get admin task lifecycle panel',
+src/modules/task/admin-task/admin-task.controller.ts-102-    description:
+src/modules/task/admin-task/admin-task.controller.ts-103-      'Returns task lifecycle totals together with backlink trust ratio for completed approved placements in the selected period.',
+src/modules/task/admin-task/admin-task.controller.ts-104-  })
+src/modules/task/admin-task/admin-task.controller.ts-105-  @ApiQuery({
+src/modules/task/admin-task/admin-task.controller.ts-106-    name: 'range',
+--
+src/modules/task/admin-task/admin-task.controller.ts-123-    example: '2026-06-30T23:59:59.999Z',
+src/modules/task/admin-task/admin-task.controller.ts-124-    description: 'Custom ISO end date. Overrides range when provided.',
+src/modules/task/admin-task/admin-task.controller.ts-125-  })
+src/modules/task/admin-task/admin-task.controller.ts-126-  getTaskLifecyclePanel(@Query() query: GetAdminTaskDashboardQueryDto) {
+src/modules/task/admin-task/admin-task.controller.ts-127-    return this.adminTaskService.getTaskLifecyclePanel(query);
+src/modules/task/admin-task/admin-task.controller.ts-128-  }
+src/modules/task/admin-task/admin-task.controller.ts-129-
+src/modules/task/admin-task/admin-task.controller.ts-130-  @Get('all')
+src/modules/task/admin-task/admin-task.controller.ts:131:  @AdminGuard()
+src/modules/task/admin-task/admin-task.controller.ts-132-  @ApiBearerAuth(ACCESS_TOKEN)
+src/modules/task/admin-task/admin-task.controller.ts-133-  @ApiOperation({
+src/modules/task/admin-task/admin-task.controller.ts-134-    summary: 'Get all tasks for admin',
+src/modules/task/admin-task/admin-task.controller.ts-135-    description: 'Returns all tasks with optional admin-level filters.',
+src/modules/task/admin-task/admin-task.controller.ts-136-  })
+src/modules/task/admin-task/admin-task.controller.ts-137-  @ApiQuery({
+src/modules/task/admin-task/admin-task.controller.ts-138-    name: 'status',
+src/modules/task/admin-task/admin-task.controller.ts-139-    required: false,
+--
+src/modules/task/admin-task/admin-task.controller.ts-190-      linkAttribute,
+src/modules/task/admin-task/admin-task.controller.ts-191-      deadlineStatus,
+src/modules/task/admin-task/admin-task.controller.ts-192-      page,
+src/modules/task/admin-task/admin-task.controller.ts-193-      limit,
+src/modules/task/admin-task/admin-task.controller.ts-194-    });
+src/modules/task/admin-task/admin-task.controller.ts-195-  }
+src/modules/task/admin-task/admin-task.controller.ts-196-
+src/modules/task/admin-task/admin-task.controller.ts-197-  @Get(':id')
+src/modules/task/admin-task/admin-task.controller.ts:198:  @AdminGuard()
+src/modules/task/admin-task/admin-task.controller.ts-199-  @ApiBearerAuth(ACCESS_TOKEN)
+src/modules/task/admin-task/admin-task.controller.ts-200-  @ApiOperation({
+src/modules/task/admin-task/admin-task.controller.ts-201-    summary: 'Get task details for admin',
+src/modules/task/admin-task/admin-task.controller.ts-202-    description:
+src/modules/task/admin-task/admin-task.controller.ts-203-      'Returns a single task with requester, provider, applications, and flow history.',
+src/modules/task/admin-task/admin-task.controller.ts-204-  })
+src/modules/task/admin-task/admin-task.controller.ts-205-  @ApiParam({
+src/modules/task/admin-task/admin-task.controller.ts-206-    name: 'id',
+src/modules/task/admin-task/admin-task.controller.ts-207-    description: 'Placement task identifier.',
+src/modules/task/admin-task/admin-task.controller.ts-208-    example: 'task-id',
+src/modules/task/admin-task/admin-task.controller.ts-209-  })
+src/modules/task/admin-task/admin-task.controller.ts-210-  getTaskByIdForAdmin(@Param('id') taskId: string) {
+src/modules/task/admin-task/admin-task.controller.ts-211-    return this.adminTaskService.getTaskByIdForAdmin(taskId);
+src/modules/task/admin-task/admin-task.controller.ts-212-  }
+src/modules/task/admin-task/admin-task.controller.ts-213-
+src/modules/task/admin-task/admin-task.controller.ts-214-  @Post(':id/action')
+src/modules/task/admin-task/admin-task.controller.ts:215:  @AdminGuard()
+src/modules/task/admin-task/admin-task.controller.ts-216-  @ApiBearerAuth(ACCESS_TOKEN)
+src/modules/task/admin-task/admin-task.controller.ts-217-  @ApiOperation({
+src/modules/task/admin-task/admin-task.controller.ts-218-    summary: 'Run admin task action',
+src/modules/task/admin-task/admin-task.controller.ts-219-    description:
+src/modules/task/admin-task/admin-task.controller.ts-220-      'Single admin action endpoint for freeze, force approve/reject, credit refund/reverse, dispute resolution, and abuse pattern flagging. Every action requires an audit reason.',
+src/modules/task/admin-task/admin-task.controller.ts-221-  })
+src/modules/task/admin-task/admin-task.controller.ts-222-  @ApiParam({
+src/modules/task/admin-task/admin-task.controller.ts-223-    name: 'id',
+--
+src/modules/user/admin-user/admin-user-registry.controller.ts-12-import { CurrentUser } from 'src/common/decorator/current-user.decorator';
+src/modules/user/admin-user/admin-user-registry.controller.ts-13-import { AdminGuard } from 'src/common/guards/auth/admin.guard';
+src/modules/user/admin-user/admin-user-registry.controller.ts-14-import { AdminUserService } from './admin-user.service';
+src/modules/user/admin-user/admin-user-registry.controller.ts-15-import { AdminUserGovernanceNoteDto } from './dto/admin-user-governance-note.dto';
+src/modules/user/admin-user/admin-user-registry.controller.ts-16-import { AdminUserRegistryQueryDto } from './dto/admin-user-registry-query.dto';
+src/modules/user/admin-user/admin-user-registry.controller.ts-17-import { BanUserDto } from './dto/ban-user.dto';
+src/modules/user/admin-user/admin-user-registry.controller.ts-18-import { SuspendUserDto } from './dto/suspend-user.dto';
+src/modules/user/admin-user/admin-user-registry.controller.ts-19-
+src/modules/user/admin-user/admin-user-registry.controller.ts:20:@AdminGuard()
+src/modules/user/admin-user/admin-user-registry.controller.ts-21-@ApiTags('Admin - User Registry')
+src/modules/user/admin-user/admin-user-registry.controller.ts-22-@ApiBearerAuth(ACCESS_TOKEN)
+src/modules/user/admin-user/admin-user-registry.controller.ts-23-@Controller('admin/users')
+src/modules/user/admin-user/admin-user-registry.controller.ts-24-export class AdminUserRegistryController {
+src/modules/user/admin-user/admin-user-registry.controller.ts-25-  constructor(private readonly adminUserService: AdminUserService) {}
+src/modules/user/admin-user/admin-user-registry.controller.ts-26-
+src/modules/user/admin-user/admin-user-registry.controller.ts-27-  @Get('registry')
+src/modules/user/admin-user/admin-user-registry.controller.ts-28-  @ApiOperation({
+--
+src/modules/user/admin-user/admin-user.controller.ts-24-import { BanUserDto } from './dto/ban-user.dto';
+src/modules/user/admin-user/admin-user.controller.ts-25-import { SuspendUserDto } from './dto/suspend-user.dto';
+src/modules/user/admin-user/admin-user.controller.ts-26-import { ACCESS_TOKEN } from 'src/common/constants/auth.constants';
+src/modules/user/admin-user/admin-user.controller.ts-27-import { GetUserRegistryQueryDto } from './dto/get-user-registry-query.dto';
+src/modules/user/admin-user/admin-user.controller.ts-28-import { CurrentUser } from 'src/common/decorator/current-user.decorator';
+src/modules/user/admin-user/admin-user.controller.ts-29-import { AdminRegistryActionDto } from './dto/admin-registry-action.dto';
+src/modules/user/admin-user/admin-user.controller.ts-30-import { AppendGovernanceNoteDto } from './dto/append-governance-note.dto';
+src/modules/user/admin-user/admin-user.controller.ts-31-
+src/modules/user/admin-user/admin-user.controller.ts:32:@AdminGuard()
+src/modules/user/admin-user/admin-user.controller.ts-33-@ApiTags('Admin - User Management')
+src/modules/user/admin-user/admin-user.controller.ts-34-@ApiBearerAuth(ACCESS_TOKEN)
+src/modules/user/admin-user/admin-user.controller.ts-35-@Controller('admin-user')
+src/modules/user/admin-user/admin-user.controller.ts-36-export class AdminUserController {
+src/modules/user/admin-user/admin-user.controller.ts-37-  constructor(private readonly adminUserService: AdminUserService) {}
+src/modules/user/admin-user/admin-user.controller.ts-38-
+src/modules/user/admin-user/admin-user.controller.ts-39-  @Patch('block-user/:userId')
+src/modules/user/admin-user/admin-user.controller.ts-40-  @ApiOperation({
+--
+src/modules/user/admin-user/admin-user.controller.ts-97-    type: String,
+src/modules/user/admin-user/admin-user.controller.ts-98-    required: true,
+src/modules/user/admin-user/admin-user.controller.ts-99-    description: 'Unique identifier of the user to be deleted',
+src/modules/user/admin-user/admin-user.controller.ts-100-  })
+src/modules/user/admin-user/admin-user.controller.ts-101-  deleteUserByAdmin(@Param('id') id: string) {
+src/modules/user/admin-user/admin-user.controller.ts-102-    return this.adminUserService.deleteUserByAdmin(id);
+src/modules/user/admin-user/admin-user.controller.ts-103-  }
+src/modules/user/admin-user/admin-user.controller.ts-104-
+src/modules/user/admin-user/admin-user.controller.ts:105:  @AdminGuard()
+src/modules/user/admin-user/admin-user.controller.ts-106-  @Patch('change-role/:id')
+src/modules/user/admin-user/admin-user.controller.ts-107-  @ApiOperation({
+src/modules/user/admin-user/admin-user.controller.ts-108-    summary: 'Change user role by admin',
+src/modules/user/admin-user/admin-user.controller.ts-109-    description:
+src/modules/user/admin-user/admin-user.controller.ts-110-      'Changes the role of a user. Only admins can perform this action.',
+src/modules/user/admin-user/admin-user.controller.ts-111-  })
+src/modules/user/admin-user/admin-user.controller.ts-112-  @ApiParam({
+src/modules/user/admin-user/admin-user.controller.ts-113-    name: 'id',
+--
+src/modules/user/admin-user/admin-user.controller.ts-269-  appendGovernanceNote(
+src/modules/user/admin-user/admin-user.controller.ts-270-    @Param('userId') userId: string,
+src/modules/user/admin-user/admin-user.controller.ts-271-    @CurrentUser('id') adminId: string,
+src/modules/user/admin-user/admin-user.controller.ts-272-    @Body() payload: AppendGovernanceNoteDto,
+src/modules/user/admin-user/admin-user.controller.ts-273-  ) {
+src/modules/user/admin-user/admin-user.controller.ts-274-    return this.adminUserService.appendGovernanceNote(userId, adminId, payload);
+src/modules/user/admin-user/admin-user.controller.ts-275-  }
+src/modules/user/admin-user/admin-user.controller.ts-276-
+src/modules/user/admin-user/admin-user.controller.ts:277:  @AdminGuard()
+src/modules/user/admin-user/admin-user.controller.ts-278-  @Get()
+src/modules/user/admin-user/admin-user.controller.ts-279-  @ApiOperation({
+src/modules/user/admin-user/admin-user.controller.ts-280-    summary: 'Get all users with pagination, filters, and search',
+src/modules/user/admin-user/admin-user.controller.ts-281-  })
+src/modules/user/admin-user/admin-user.controller.ts-282-  @ApiQuery({
+src/modules/user/admin-user/admin-user.controller.ts-283-    name: 'page',
+src/modules/user/admin-user/admin-user.controller.ts-284-    required: false,
+src/modules/user/admin-user/admin-user.controller.ts-285-    type: Number,
+--
+src/modules/subscription-plan/admin-subscription-plan/admin-subscription-plan.controller.ts-27-@Controller('admin-subscription-plan')
+src/modules/subscription-plan/admin-subscription-plan/admin-subscription-plan.controller.ts-28-@ApiTags('Subscription Plan - Admin')
+src/modules/subscription-plan/admin-subscription-plan/admin-subscription-plan.controller.ts-29-@ApiBearerAuth(ACCESS_TOKEN)
+src/modules/subscription-plan/admin-subscription-plan/admin-subscription-plan.controller.ts-30-export class AdminSubscriptionPlanController {
+src/modules/subscription-plan/admin-subscription-plan/admin-subscription-plan.controller.ts-31-  constructor(
+src/modules/subscription-plan/admin-subscription-plan/admin-subscription-plan.controller.ts-32-    private readonly adminSubscriptionPlanService: AdminSubscriptionPlanService,
+src/modules/subscription-plan/admin-subscription-plan/admin-subscription-plan.controller.ts-33-  ) {}
+src/modules/subscription-plan/admin-subscription-plan/admin-subscription-plan.controller.ts-34-
+src/modules/subscription-plan/admin-subscription-plan/admin-subscription-plan.controller.ts:35:  @AdminGuard()
+src/modules/subscription-plan/admin-subscription-plan/admin-subscription-plan.controller.ts-36-  @Post()
+src/modules/subscription-plan/admin-subscription-plan/admin-subscription-plan.controller.ts-37-  @ApiOperation({
+src/modules/subscription-plan/admin-subscription-plan/admin-subscription-plan.controller.ts-38-    summary: 'Create a plan',
+src/modules/subscription-plan/admin-subscription-plan/admin-subscription-plan.controller.ts-39-    description: 'Allows admin to create a plan.',
+src/modules/subscription-plan/admin-subscription-plan/admin-subscription-plan.controller.ts-40-  })
+src/modules/subscription-plan/admin-subscription-plan/admin-subscription-plan.controller.ts-41-  create(
+src/modules/subscription-plan/admin-subscription-plan/admin-subscription-plan.controller.ts-42-    @Body() createAdminSubscriptionPlanDto: CreateAdminSubscriptionPlanDto,
+src/modules/subscription-plan/admin-subscription-plan/admin-subscription-plan.controller.ts-43-  ) {
+src/modules/subscription-plan/admin-subscription-plan/admin-subscription-plan.controller.ts-44-    return this.adminSubscriptionPlanService.create(
+src/modules/subscription-plan/admin-subscription-plan/admin-subscription-plan.controller.ts-45-      createAdminSubscriptionPlanDto,
+src/modules/subscription-plan/admin-subscription-plan/admin-subscription-plan.controller.ts-46-    );
+
+=== EXISTING ADMIN FIXTURES OR SEEDS ===
+prisma/seed.ts-7-  ResponsibilityType,
+prisma/seed.ts-8-  SubmissionStatus,
+prisma/seed.ts-9-  TaskStatus,
+prisma/seed.ts-10-  UserRole,
+prisma/seed.ts-11-  WebsiteVerificationStatus,
+prisma/seed.ts-12-  WebsiteVerificationType,
+prisma/seed.ts-13-} from '@prisma/client';
+prisma/seed.ts-14-import * as bcrypt from 'bcrypt';
+prisma/seed.ts-15-
+prisma/seed.ts-16-const prisma = new PrismaClient();
+prisma/seed.ts-17-
+prisma/seed.ts-18-const adminSeed = async () => {
+prisma/seed.ts:19:  const adminEmail = process.env.ADMIN_EMAIL || 'admin@e.com';
+prisma/seed.ts-20-  const adminPassword = process.env.ADMIN_PASSWORD || '12345678';
+prisma/seed.ts-21-
+prisma/seed.ts-22-  const hashedPassword = await bcrypt.hash(adminPassword, 10);
+prisma/seed.ts-23-
+prisma/seed.ts-24-  const admin = await prisma.user.upsert({
+prisma/seed.ts-25-    where: { email: adminEmail },
+prisma/seed.ts-26-    create: {
+prisma/seed.ts-27-      name: 'System Admin',
+prisma/seed.ts-28-      email: adminEmail,
+prisma/seed.ts-29-      password: hashedPassword,
+prisma/seed.ts:30:      role: UserRole.ADMIN,
+prisma/seed.ts-31-      isVerified: true,
+prisma/seed.ts-32-      registrationTime: new Date(),
+prisma/seed.ts-33-      status: 'ACTIVE',
+prisma/seed.ts-34-    },
+prisma/seed.ts-35-    update: {
+prisma/seed.ts-36-      password: hashedPassword,
+prisma/seed.ts:37:      role: UserRole.ADMIN,
+prisma/seed.ts-38-      isVerified: true,
+prisma/seed.ts-39-      isDeleted: false,
+prisma/seed.ts-40-      status: 'ACTIVE',
+prisma/seed.ts-41-    },
+prisma/seed.ts-42-  });
+prisma/seed.ts-43-
+prisma/seed.ts-44-  await prisma.userCreditWallet.upsert({
+prisma/seed.ts-45-    where: { userId: admin.id },
+prisma/seed.ts-46-    create: {
+prisma/seed.ts-47-      userId: admin.id,
+prisma/seed.ts-48-      earnedTaskCredits: 0,
+prisma/seed.ts-49-      visibilityCredits: 0,
+--
+prisma/seed.ts-439-
+prisma/seed.ts-440-  console.log(`✅ Dummy admin tasks ready: ${tasks.length}`);
+prisma/seed.ts-441-};
+prisma/seed.ts-442-
+prisma/seed.ts-443-async function main() {
+prisma/seed.ts-444-  await adminSeed();
+prisma/seed.ts-445-  await userSeed();
+prisma/seed.ts-446-  await dummyTaskSeed();
+prisma/seed.ts-447-  await referralSeed();
+prisma/seed.ts-448-}
+prisma/seed.ts-449-
+prisma/seed.ts-450-const referralSeed = async () => {
+prisma/seed.ts:451:  const admin = await prisma.user.findUnique({ where: { email: process.env.ADMIN_EMAIL || 'admin@e.com' } });
+prisma/seed.ts-452-  const provider = await prisma.user.findUnique({ where: { email: 'provider@e.com' } });
+prisma/seed.ts-453-  const requester = await prisma.user.findUnique({ where: { email: 'requester@e.com' } });
+prisma/seed.ts-454-  const referred = await prisma.user.findUnique({ where: { email: 'user@e.com' } });
+prisma/seed.ts-455-
+prisma/seed.ts-456-  if (!provider || !requester || !referred || !admin) {
+prisma/seed.ts-457-    console.log('⚠️ Skipping referral seed — required users not present');
+prisma/seed.ts-458-    return;
+prisma/seed.ts-459-  }
+prisma/seed.ts-460-
+prisma/seed.ts-461-  const requesterWebsite = await prisma.website.findUnique({ where: { websiteUrl: 'https://requester-demo.example.com' } });
+prisma/seed.ts-462-
+prisma/seed.ts-463-  // Referral 1: provider referred 'user@e.com'
+--
+src/common/guards/auth/admin.guard.ts-1-import { applyDecorators, UseGuards } from '@nestjs/common';
+src/common/guards/auth/admin.guard.ts-2-import { JwtAuthGuard } from 'src/modules/auth/guards/jwt-auth.guard';
+src/common/guards/auth/admin.guard.ts-3-import { RolesGuard } from 'src/modules/auth/guards/roles.guard';
+src/common/guards/auth/admin.guard.ts-4-import { Roles } from 'src/modules/auth/decorators/roles.decorator';
+src/common/guards/auth/admin.guard.ts-5-import { UserRole } from '@prisma/client';
+src/common/guards/auth/admin.guard.ts-6-
+src/common/guards/auth/admin.guard.ts-7-export function AdminGuard() {
+src/common/guards/auth/admin.guard.ts-8-  return applyDecorators(
+src/common/guards/auth/admin.guard.ts:9:    Roles(UserRole.ADMIN),
+src/common/guards/auth/admin.guard.ts-10-    UseGuards(JwtAuthGuard, RolesGuard),
+src/common/guards/auth/admin.guard.ts-11-  );
+src/common/guards/auth/admin.guard.ts-12-}
+--
+src/modules/task/market-algoritm/supply-demand-monitor.service.ts-75-        (err as Error).stack,
+src/modules/task/market-algoritm/supply-demand-monitor.service.ts-76-      );
+src/modules/task/market-algoritm/supply-demand-monitor.service.ts-77-    }
+src/modules/task/market-algoritm/supply-demand-monitor.service.ts-78-  }
+src/modules/task/market-algoritm/supply-demand-monitor.service.ts-79-
+src/modules/task/market-algoritm/supply-demand-monitor.service.ts-80-  private async emitNotification(
+src/modules/task/market-algoritm/supply-demand-monitor.service.ts-81-    state: string,
+src/modules/task/market-algoritm/supply-demand-monitor.service.ts-82-    tasks: number,
+src/modules/task/market-algoritm/supply-demand-monitor.service.ts-83-    providers: number,
+src/modules/task/market-algoritm/supply-demand-monitor.service.ts-84-    ratio: string,
+src/modules/task/market-algoritm/supply-demand-monitor.service.ts-85-  ) {
+src/modules/task/market-algoritm/supply-demand-monitor.service.ts-86-    const admins = await this.prisma.user.findMany({
+src/modules/task/market-algoritm/supply-demand-monitor.service.ts:87:      where: { role: 'ADMIN' },
+src/modules/task/market-algoritm/supply-demand-monitor.service.ts-88-      select: { id: true },
+src/modules/task/market-algoritm/supply-demand-monitor.service.ts-89-    });
+src/modules/task/market-algoritm/supply-demand-monitor.service.ts-90-
+src/modules/task/market-algoritm/supply-demand-monitor.service.ts-91-    for (const admin of admins) {
+src/modules/task/market-algoritm/supply-demand-monitor.service.ts-92-      await this.notificationService.sendAdminNotification({
+src/modules/task/market-algoritm/supply-demand-monitor.service.ts-93-        type: NotificationType.ADMIN_SUPPLY_DEMAND_IMBALANCE,
+src/modules/task/market-algoritm/supply-demand-monitor.service.ts-94-        category: NotificationCategory.ADMIN_RISK,
+src/modules/task/market-algoritm/supply-demand-monitor.service.ts-95-        title: 'Marketplace Supply/Demand Imbalance',
+src/modules/task/market-algoritm/supply-demand-monitor.service.ts-96-        body: `State: ${state}. Tasks: ${tasks}, Providers: ${providers}, Ratio: ${ratio}. Action may be required to balance the ecosystem.`,
+src/modules/task/market-algoritm/supply-demand-monitor.service.ts-97-        data: { state, tasks, providers, ratio },
+src/modules/task/market-algoritm/supply-demand-monitor.service.ts-98-      });
+src/modules/task/market-algoritm/supply-demand-monitor.service.ts-99-    }
+--
+src/modules/admin/admin-taxonomy/admin-taxonomy.controller.ts-15-import { UserRole } from '@prisma/client';
+src/modules/admin/admin-taxonomy/admin-taxonomy.controller.ts-16-import {
+src/modules/admin/admin-taxonomy/admin-taxonomy.controller.ts-17-  CreateCategoryDto,
+src/modules/admin/admin-taxonomy/admin-taxonomy.controller.ts-18-  UpdateCategoryDto,
+src/modules/admin/admin-taxonomy/admin-taxonomy.controller.ts-19-  CreateTagDto,
+src/modules/admin/admin-taxonomy/admin-taxonomy.controller.ts-20-  UpdateTagDto,
+src/modules/admin/admin-taxonomy/admin-taxonomy.controller.ts-21-  CreateCategoryRelationDto,
+src/modules/admin/admin-taxonomy/admin-taxonomy.controller.ts-22-} from './dto/admin-taxonomy.dto';
+src/modules/admin/admin-taxonomy/admin-taxonomy.controller.ts-23-
+src/modules/admin/admin-taxonomy/admin-taxonomy.controller.ts-24-@ApiTags('Admin Taxonomy (Marketplace)')
+src/modules/admin/admin-taxonomy/admin-taxonomy.controller.ts-25-@ApiBearerAuth()
+src/modules/admin/admin-taxonomy/admin-taxonomy.controller.ts-26-@UseGuards(JwtAuthGuard, RolesGuard)
+src/modules/admin/admin-taxonomy/admin-taxonomy.controller.ts:27:@Roles(UserRole.ADMIN)
+src/modules/admin/admin-taxonomy/admin-taxonomy.controller.ts-28-@Controller('admin/taxonomy')
+src/modules/admin/admin-taxonomy/admin-taxonomy.controller.ts-29-export class AdminTaxonomyController {
+src/modules/admin/admin-taxonomy/admin-taxonomy.controller.ts-30-  constructor(private readonly taxonomyService: AdminTaxonomyService) {}
+src/modules/admin/admin-taxonomy/admin-taxonomy.controller.ts-31-
+src/modules/admin/admin-taxonomy/admin-taxonomy.controller.ts-32-  @Post('categories')
+src/modules/admin/admin-taxonomy/admin-taxonomy.controller.ts-33-  @ApiOperation({ summary: 'Create a new marketplace category' })
+src/modules/admin/admin-taxonomy/admin-taxonomy.controller.ts-34-  createCategory(@Body() dto: CreateCategoryDto) {
+src/modules/admin/admin-taxonomy/admin-taxonomy.controller.ts-35-    return this.taxonomyService.createCategory(dto);
+src/modules/admin/admin-taxonomy/admin-taxonomy.controller.ts-36-  }
+src/modules/admin/admin-taxonomy/admin-taxonomy.controller.ts-37-
+src/modules/admin/admin-taxonomy/admin-taxonomy.controller.ts-38-  @Get('categories')
+src/modules/admin/admin-taxonomy/admin-taxonomy.controller.ts-39-  @ApiOperation({ summary: 'List all marketplace categories' })
+--
+src/modules/task/market-algoritm/supply-demand-rebalancer.service.ts-12-  ) {}
+src/modules/task/market-algoritm/supply-demand-rebalancer.service.ts-13-
+src/modules/task/market-algoritm/supply-demand-rebalancer.service.ts-14-  /**
+src/modules/task/market-algoritm/supply-demand-rebalancer.service.ts-15-   * Called when demand drastically exceeds supply (ratio < 0.2).
+src/modules/task/market-algoritm/supply-demand-rebalancer.service.ts-16-   * E.g., <1 provider per 5 tasks.
+src/modules/task/market-algoritm/supply-demand-rebalancer.service.ts-17-   * Actions:
+src/modules/task/market-algoritm/supply-demand-rebalancer.service.ts-18-   * - Temporarily increase maxRelaxationLevel by 1 in mode preset
+src/modules/task/market-algoritm/supply-demand-rebalancer.service.ts-19-   * - Apply BOOST to active providers
+src/modules/task/market-algoritm/supply-demand-rebalancer.service.ts-20-   */
+src/modules/task/market-algoritm/supply-demand-rebalancer.service.ts-21-  async handleDemandSurplus() {
+src/modules/task/market-algoritm/supply-demand-rebalancer.service.ts-22-    this.logger.log('Executing auto-rebalance for Demand Surplus');
+src/modules/task/market-algoritm/supply-demand-rebalancer.service.ts-23-    const adminUser = await this.prisma.user.findFirst({
+src/modules/task/market-algoritm/supply-demand-rebalancer.service.ts:24:      where: { role: 'ADMIN', status: 'ACTIVE', isDeleted: false },
+src/modules/task/market-algoritm/supply-demand-rebalancer.service.ts-25-    });
+src/modules/task/market-algoritm/supply-demand-rebalancer.service.ts-26-    const adminId = adminUser?.id || 'system';
+src/modules/task/market-algoritm/supply-demand-rebalancer.service.ts-27-
+src/modules/task/market-algoritm/supply-demand-rebalancer.service.ts-28-    // 1. Temporarily increase maxRelaxationLevel in MarketPlaceModeConfig preset
+src/modules/task/market-algoritm/supply-demand-rebalancer.service.ts-29-    await this.relaxMatchingConstraints();
+src/modules/task/market-algoritm/supply-demand-rebalancer.service.ts-30-
+src/modules/task/market-algoritm/supply-demand-rebalancer.service.ts-31-    // 2. Apply BOOST override (+0.5) to all ACTIVE providers for 24h
+src/modules/task/market-algoritm/supply-demand-rebalancer.service.ts-32-    await this.boostActiveProviders(adminId);
+src/modules/task/market-algoritm/supply-demand-rebalancer.service.ts-33-  }
+src/modules/task/market-algoritm/supply-demand-rebalancer.service.ts-34-
+src/modules/task/market-algoritm/supply-demand-rebalancer.service.ts-35-  /**
+src/modules/task/market-algoritm/supply-demand-rebalancer.service.ts-36-   * Called when supply drastically exceeds demand (ratio > 5).
+src/modules/task/market-algoritm/supply-demand-rebalancer.service.ts-37-   * E.g., >5 providers per 1 task.
+src/modules/task/market-algoritm/supply-demand-rebalancer.service.ts-38-   * Actions:
+src/modules/task/market-algoritm/supply-demand-rebalancer.service.ts-39-   * - Increase NicheDistributionCap maxPerWindow by 20%
+src/modules/task/market-algoritm/supply-demand-rebalancer.service.ts-40-   * - Apply SUPPRESS override to low-reputation providers
+src/modules/task/market-algoritm/supply-demand-rebalancer.service.ts-41-   */
+src/modules/task/market-algoritm/supply-demand-rebalancer.service.ts-42-  async handleSupplySurplus() {
+src/modules/task/market-algoritm/supply-demand-rebalancer.service.ts-43-    this.logger.log('Executing auto-rebalance for Supply Surplus');
+src/modules/task/market-algoritm/supply-demand-rebalancer.service.ts-44-    const adminUser = await this.prisma.user.findFirst({
+src/modules/task/market-algoritm/supply-demand-rebalancer.service.ts:45:      where: { role: 'ADMIN', status: 'ACTIVE', isDeleted: false },
+src/modules/task/market-algoritm/supply-demand-rebalancer.service.ts-46-    });
+src/modules/task/market-algoritm/supply-demand-rebalancer.service.ts-47-    const adminId = adminUser?.id || 'system';
+src/modules/task/market-algoritm/supply-demand-rebalancer.service.ts-48-
+src/modules/task/market-algoritm/supply-demand-rebalancer.service.ts-49-    // 1. Increase niche caps by 20%
+src/modules/task/market-algoritm/supply-demand-rebalancer.service.ts-50-    await this.increaseNicheCaps();
+src/modules/task/market-algoritm/supply-demand-rebalancer.service.ts-51-
+src/modules/task/market-algoritm/supply-demand-rebalancer.service.ts-52-    // 2. Suppress low-reputation providers
+src/modules/task/market-algoritm/supply-demand-rebalancer.service.ts-53-    await this.suppressLowReputationProviders(adminId);
+src/modules/task/market-algoritm/supply-demand-rebalancer.service.ts-54-  }
+src/modules/task/market-algoritm/supply-demand-rebalancer.service.ts-55-
+src/modules/task/market-algoritm/supply-demand-rebalancer.service.ts-56-  private async relaxMatchingConstraints() {
+src/modules/task/market-algoritm/supply-demand-rebalancer.service.ts-57-    // Only modify mode preset if it exists, otherwise do nothing
+--
+src/modules/task/market-algoritm/reminder-cron.service.ts-190-              entityId: task.id,
+src/modules/task/market-algoritm/reminder-cron.service.ts-191-              action: 'VIEW_TASK',
+src/modules/task/market-algoritm/reminder-cron.service.ts-192-              idempotencyKey: providerKey,
+src/modules/task/market-algoritm/reminder-cron.service.ts-193-            } as any)
+src/modules/task/market-algoritm/reminder-cron.service.ts-194-            .catch(() => {
+src/modules/task/market-algoritm/reminder-cron.service.ts-195-              /* fire-and-forget */
+src/modules/task/market-algoritm/reminder-cron.service.ts-196-            });
+src/modules/task/market-algoritm/reminder-cron.service.ts-197-        }
+src/modules/task/market-algoritm/reminder-cron.service.ts-198-
+src/modules/task/market-algoritm/reminder-cron.service.ts-199-        if (overdueDays > 7) {
+src/modules/task/market-algoritm/reminder-cron.service.ts-200-          const admins = await this.prisma.user.findMany({
+src/modules/task/market-algoritm/reminder-cron.service.ts-201-            where: {
+src/modules/task/market-algoritm/reminder-cron.service.ts:202:              role: UserRole.ADMIN,
+src/modules/task/market-algoritm/reminder-cron.service.ts-203-              status: UserStatus.ACTIVE,
+src/modules/task/market-algoritm/reminder-cron.service.ts-204-              isDeleted: false,
+src/modules/task/market-algoritm/reminder-cron.service.ts-205-            },
+src/modules/task/market-algoritm/reminder-cron.service.ts-206-            select: { id: true },
+src/modules/task/market-algoritm/reminder-cron.service.ts-207-          });
+src/modules/task/market-algoritm/reminder-cron.service.ts-208-
+src/modules/task/market-algoritm/reminder-cron.service.ts-209-          for (const admin of admins) {
+src/modules/task/market-algoritm/reminder-cron.service.ts-210-            const adminKey = `reminder-overdue-admin-${task.id}-${admin.id}-${new Date().toISOString().slice(0, 10)}`;
+src/modules/task/market-algoritm/reminder-cron.service.ts-211-            await this.notificationService
+src/modules/task/market-algoritm/reminder-cron.service.ts-212-              .sendNotification({
+src/modules/task/market-algoritm/reminder-cron.service.ts-213-                recipientId: admin.id,
+src/modules/task/market-algoritm/reminder-cron.service.ts-214-                type: NotificationType.ADMIN_TASK_RISK_FLAGGED,
+--
+src/modules/notification/notification.service.ts-121-      results.push(await this.sendNotification({ ...input, recipientId }));
+src/modules/notification/notification.service.ts-122-    }
+src/modules/notification/notification.service.ts-123-    return results;
+src/modules/notification/notification.service.ts-124-  }
+src/modules/notification/notification.service.ts-125-
+src/modules/notification/notification.service.ts-126-  async sendAdminNotification(input: SendAdminNotificationInput) {
+src/modules/notification/notification.service.ts-127-    if (!adminCategories.has(input.category)) {
+src/modules/notification/notification.service.ts-128-      throw new BadRequestException('Invalid admin notification category');
+src/modules/notification/notification.service.ts-129-    }
+src/modules/notification/notification.service.ts-130-
+src/modules/notification/notification.service.ts-131-    const admins = await this.prisma.user.findMany({
+src/modules/notification/notification.service.ts-132-      where: {
+src/modules/notification/notification.service.ts:133:        role: UserRole.ADMIN,
+src/modules/notification/notification.service.ts-134-        status: UserStatus.ACTIVE,
+src/modules/notification/notification.service.ts-135-        isDeleted: false,
+src/modules/notification/notification.service.ts-136-      },
+src/modules/notification/notification.service.ts-137-      select: { id: true },
+src/modules/notification/notification.service.ts-138-    });
+src/modules/notification/notification.service.ts-139-
+src/modules/notification/notification.service.ts-140-    const notifications: Notification[] = [];
+src/modules/notification/notification.service.ts-141-    for (const admin of admins) {
+src/modules/notification/notification.service.ts-142-      const notification = await this.createNotification({
+src/modules/notification/notification.service.ts-143-        ...input,
+src/modules/notification/notification.service.ts-144-        recipientId: admin.id,
+src/modules/notification/notification.service.ts-145-        audience: NotificationAudience.ADMIN,
+--
+src/modules/credit/referrer/weekly-contribution.service.ts-271-      },
+src/modules/credit/referrer/weekly-contribution.service.ts-272-      select: {
+src/modules/credit/referrer/weekly-contribution.service.ts-273-        id: true,
+src/modules/credit/referrer/weekly-contribution.service.ts-274-        authorId: true,
+src/modules/credit/referrer/weekly-contribution.service.ts-275-      },
+src/modules/credit/referrer/weekly-contribution.service.ts-276-    });
+src/modules/credit/referrer/weekly-contribution.service.ts-277-
+src/modules/credit/referrer/weekly-contribution.service.ts-278-    if (!website) {
+src/modules/credit/referrer/weekly-contribution.service.ts-279-      throw new NotFoundException('Website not found.');
+src/modules/credit/referrer/weekly-contribution.service.ts-280-    }
+src/modules/credit/referrer/weekly-contribution.service.ts-281-
+src/modules/credit/referrer/weekly-contribution.service.ts-282-    if (
+src/modules/credit/referrer/weekly-contribution.service.ts:283:      currentUserRole !== UserRole.ADMIN &&
+src/modules/credit/referrer/weekly-contribution.service.ts-284-      website.authorId !== currentUserId
+src/modules/credit/referrer/weekly-contribution.service.ts-285-    ) {
+src/modules/credit/referrer/weekly-contribution.service.ts-286-      throw new ForbiddenException('Access denied.');
+src/modules/credit/referrer/weekly-contribution.service.ts-287-    }
+src/modules/credit/referrer/weekly-contribution.service.ts-288-
+src/modules/credit/referrer/weekly-contribution.service.ts-289-    const { weekStart } = getUtcWeekRange(new Date());
+src/modules/credit/referrer/weekly-contribution.service.ts-290-    const [streak, placementsThisWeek] = await Promise.all([
+src/modules/credit/referrer/weekly-contribution.service.ts-291-      this.ensureWebsiteStreakSnapshot(websiteId, website.authorId),
+src/modules/credit/referrer/weekly-contribution.service.ts-292-      this.prisma.websiteWeeklyContribution.findUnique({
+src/modules/credit/referrer/weekly-contribution.service.ts-293-        where: {
+src/modules/credit/referrer/weekly-contribution.service.ts-294-          websiteId_weekStartAt: {
+src/modules/credit/referrer/weekly-contribution.service.ts-295-            websiteId,
+--
+src/modules/website/website.service.ts-759-        isDeleted: true,
+src/modules/website/website.service.ts-760-      },
+src/modules/website/website.service.ts-761-    });
+src/modules/website/website.service.ts-762-
+src/modules/website/website.service.ts-763-    return sendResponse('Website deleted successfully');
+src/modules/website/website.service.ts-764-  }
+src/modules/website/website.service.ts-765-
+src/modules/website/website.service.ts-766-  private ensureAccess(
+src/modules/website/website.service.ts-767-    authorId: string,
+src/modules/website/website.service.ts-768-    currentUserId: string,
+src/modules/website/website.service.ts-769-    currentUserRole: UserRole,
+src/modules/website/website.service.ts-770-  ) {
+src/modules/website/website.service.ts:771:    if (currentUserRole === UserRole.ADMIN) {
+src/modules/website/website.service.ts-772-      return;
+src/modules/website/website.service.ts-773-    }
+src/modules/website/website.service.ts-774-
+src/modules/website/website.service.ts-775-    if (authorId !== currentUserId) {
+src/modules/website/website.service.ts-776-      throw new ForbiddenException('Access denied');
+src/modules/website/website.service.ts-777-    }
+src/modules/website/website.service.ts-778-  }
+src/modules/website/website.service.ts-779-}
+
+=== CURRENT MARKETPLACE SEED USER SECTION ===
+import {
+  PrismaClient,
+  UserRole,
+  WebsiteVerificationStatus,
+  WebsiteVerificationType,
+  WebsiteMarketplaceStatus,
+  WebsiteMarketplaceVisibilityStatus,
+  PlacementType,
+  LinkAttribute,
+  CreditWalletType,
+} from '@prisma/client';
+import * as bcrypt from 'bcrypt';
+
+export const MARKETPLACE_E2E_IDS = {
+  requesterWebsiteId: '11111111-1111-4111-8111-111111111111',
+  activeProviderWebsiteId: '22222222-2222-4222-8222-222222222222',
+  restrictedProviderWebsiteId: '33333333-3333-4333-8333-333333333333',
+} as const;
+
+const LEGACY_MARKETPLACE_E2E_WEBSITE_IDS = [
+  'e2e-requester-website-id',
+  'e2e-provider-active-website-id',
+  'e2e-provider-restricted-website-id',
+] as const;
+import { assertSafeE2EDatabase } from './support/e2e-database-guard';
+
+export async function seedMarketplaceTestData(prisma: PrismaClient) {
+  const database = assertSafeE2EDatabase();
+
+  console.log(
+    `E2E_DATABASE_GUARD=PASS ${database.host}:${database.port}/${database.database}?schema=${database.schema}`,
+  );
+
+  // Keep stale non-UUID fixtures out of all marketplace eligibility queries.
+  await prisma.website.updateMany({
+    where: {
+      id: {
+        in: [...LEGACY_MARKETPLACE_E2E_WEBSITE_IDS],
+      },
+    },
+    data: {
+      isDeleted: true,
+    },
+  });
+  console.log('--- Seeding Marketplace Test Data ---');
+
+  const passwordHash = await bcrypt.hash('Password123!', 10);
+
+  const visibilityActiveUntil = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
+
+  const ensureWebsiteVisibility = async (
+    websiteId: string,
+    subscriptionTaskCredits = 0,
+  ) => {
+    await prisma.website.update({
+      where: { id: websiteId },
+      data: {
+        isDeleted: false,
+        isFlag: false,
+        isWalletLock: false,
+        verificationStatus: WebsiteVerificationStatus.VERIFIED,
+        verifiedMethod: WebsiteVerificationType.DNS_TXT_RECORD,
+        marketplaceVisibilityStatus: WebsiteMarketplaceVisibilityStatus.VISIBLE,
+        visibilityGraceStartedAt: null,
+        visibilityGraceEndsAt: null,
+      },
+    });
+
+    await prisma.websiteCreditWallet.upsert({
+      where: { websiteId },
+      create: {
+        websiteId,
+        subscriptionTaskCredits,
+        earnedTaskCredits: 0,
+        allocatedPurchasedCredits: 0,
+        allocatedReferralCredits: 0,
+        visibilityCredits: 200,
+        visibilityActiveUntil,
+      },
+      update: {
+        subscriptionTaskCredits,
+        earnedTaskCredits: 0,
+        allocatedPurchasedCredits: 0,
+        allocatedReferralCredits: 0,
+        visibilityCredits: 200,
+        visibilityActiveUntil,
+      },
+    });
+  };
+
+  // 1. Seed Requester User & Credit Wallet
+  const requester = await prisma.user.upsert({
+    where: { email: 'requester.e2e@backlyst.test' },
+    create: {
+      name: 'E2E Test Requester',
+      email: 'requester.e2e@backlyst.test',
+      password: passwordHash,
+      role: UserRole.USER,
+      isVerified: true,
+      status: 'ACTIVE',
+    },
+    update: { password: passwordHash, status: 'ACTIVE' },
+  });
+
+  await prisma.userCreditWallet.upsert({
+    where: { userId: requester.id },
+    create: {
+      userId: requester.id,
+      earnedTaskCredits: 10,
+      purchasedTaskCredits: 50,
+      subscriptionTaskCredits: 100,
+      referralTaskCredits: 0,
+      visibilityCredits: 200,
+    },
+    update: {
+      purchasedTaskCredits: 50,
+      subscriptionTaskCredits: 100,
+    },
+  });
+
+  // 2. Seed Requester Website
+  const requesterWebsite = await prisma.website.upsert({
+    where: { id: MARKETPLACE_E2E_IDS.requesterWebsiteId },
+    create: {
+      id: MARKETPLACE_E2E_IDS.requesterWebsiteId,
+      authorId: requester.id,
+      name: 'E2E Requester Website',
+      websiteUrl: 'https://requester-brand-e2e.test',
+      rootDomain: 'requester-brand-e2e.test',
+      industry: 'MARKETING',
+      country: 'US',
+      verificationStatus: WebsiteVerificationStatus.VERIFIED,
+      verifiedMethod: WebsiteVerificationType.DNS_TXT_RECORD,
+    },
+    update: {},
+  });
+
+  await ensureWebsiteVisibility(requesterWebsite.id, 100);
+
+  await prisma.websiteMatchingProfile.upsert({
+    where: { websiteId: requesterWebsite.id },
+    create: {
+      websiteId: requesterWebsite.id,
+      userId: requester.id,
+      visibilityScore: 80,
+      opportunityScore: 80,
+      reputationScore: 85,
+      marketplaceStatus: WebsiteMarketplaceStatus.ACTIVE,
+    },
+    update: {},
+  });
+
+  // 3. Seed Active Provider User & Website Profile
+  const providerActive = await prisma.user.upsert({
+    where: { email: 'provider.active.e2e@backlyst.test' },
+    create: {
+      name: 'Active E2E Provider',
+      email: 'provider.active.e2e@backlyst.test',
+      password: passwordHash,
+      role: UserRole.USER,
+      isVerified: true,
+      status: 'ACTIVE',
+    },
+    update: { password: passwordHash, status: 'ACTIVE' },
+  });
+
+  const providerActiveWebsite = await prisma.website.upsert({
+    where: { id: MARKETPLACE_E2E_IDS.activeProviderWebsiteId },
+    create: {
+      id: MARKETPLACE_E2E_IDS.activeProviderWebsiteId,
+      authorId: providerActive.id,
+      name: 'E2E Active Provider Website',
+      websiteUrl: 'https://active-publisher-e2e.test',
+      rootDomain: 'active-publisher-e2e.test',
+      industry: 'TECH',
+      country: 'US',
+      verificationStatus: WebsiteVerificationStatus.VERIFIED,
+      verifiedMethod: WebsiteVerificationType.DNS_TXT_RECORD,
+    },
+    update: {},
+  });
+
+  await ensureWebsiteVisibility(providerActiveWebsite.id);
+
+  await prisma.websiteMatchingProfile.upsert({
+    where: { websiteId: providerActiveWebsite.id },
+    create: {
+      websiteId: providerActiveWebsite.id,
+      userId: providerActive.id,
+      visibilityScore: 90,
+      opportunityScore: 85,
+      reputationScore: 90,
+      qualityScore: 92,
+      marketplaceStatus: WebsiteMarketplaceStatus.ACTIVE,
+    },
+    update: {
+      marketplaceStatus: WebsiteMarketplaceStatus.ACTIVE,
+      visibilityScore: 90,
+    },
+  });
+
+  // 4. Seed Restricted Provider User & Website Profile (Edge Case / Algorithmic Suppression)
+  const providerRestricted = await prisma.user.upsert({
+    where: { email: 'provider.restricted.e2e@backlyst.test' },
+    create: {
+      name: 'Restricted E2E Provider',
+      email: 'provider.restricted.e2e@backlyst.test',
+      password: passwordHash,
+      role: UserRole.USER,
+      isVerified: true,
+      status: 'ACTIVE',
+    },
+    update: { password: passwordHash, status: 'ACTIVE' },
+  });
+
+  const providerRestrictedWebsite = await prisma.website.upsert({
+    where: { id: MARKETPLACE_E2E_IDS.restrictedProviderWebsiteId },
+    create: {
+      id: MARKETPLACE_E2E_IDS.restrictedProviderWebsiteId,
+      authorId: providerRestricted.id,
+      name: 'E2E Restricted Provider Website',
+      websiteUrl: 'https://restricted-publisher-e2e.test',
+      rootDomain: 'restricted-publisher-e2e.test',
+      industry: 'TECH',
+      country: 'US',
+      verificationStatus: WebsiteVerificationStatus.VERIFIED,
+      verifiedMethod: WebsiteVerificationType.DNS_TXT_RECORD,
+    },
+    update: {},
+  });

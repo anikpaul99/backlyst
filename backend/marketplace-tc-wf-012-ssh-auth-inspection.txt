@@ -1,0 +1,65 @@
+=== REPOSITORY GUARD ===
+BRANCH=fix/prisma-migration-history
+HEAD=326fda43996b07cd9d7563cb1922426f1496cedd
+SUBJECT=fix: secure meta-tag website verification workflow
+REMOTE_URL=git@gitlab.betopialimited.com:fsd-omega-force/runtime-terror/backlyst-backend.git
+EXPECTED_HEAD=326fda43996b07cd9d7563cb1922426f1496cedd
+
+=== SSH AGENT ENVIRONMENT ===
+SSH_AUTH_SOCK=/var/run/com.apple.launchd.AlrU8fg0IT/Listeners
+SSH_AGENT_PID=UNSET
+
+=== LOADED SSH IDENTITIES ===
+The agent has no identities.
+SSH_ADD_LIST_EXIT_CODE=1
+
+=== LOCAL SSH FILE INVENTORY ===
+/Users/betopia/.ssh/id_ed25519
+/Users/betopia/.ssh/id_ed25519.pub
+/Users/betopia/.ssh/known_hosts
+/Users/betopia/.ssh/known_hosts.old
+
+=== PUBLIC KEY FINGERPRINTS ===
+256 SHA256:1Gfpmgvu0snkXbAjZT1ct/2aUTMGSIpD/a7z41Vd6/Y mamun.dev.softvence@gmail.com (ED25519)
+
+=== EFFECTIVE SSH CONFIGURATION ===
+user betopia
+hostname gitlab.betopialimited.com
+port 22
+identitiesonly no
+identityfile ~/.ssh/id_rsa
+identityfile ~/.ssh/id_ecdsa
+identityfile ~/.ssh/id_ecdsa_sk
+identityfile ~/.ssh/id_ed25519
+identityfile ~/.ssh/id_ed25519_sk
+
+=== VERBOSE REMOTE AUTHENTICATION PROBE ===
+debug1: OpenSSH_10.2p1, LibreSSL 3.3.6
+debug3: Running on Darwin 25.4.0 Darwin Kernel Version 25.4.0: Thu Mar 19 19:31:09 PDT 2026; root:xnu-12377.101.15~1/RELEASE_ARM64_T8132 arm64
+debug3: Started with: ssh -vvv -o BatchMode=yes -o ConnectTimeout=20 -o SendEnv=GIT_PROTOCOL git@gitlab.betopialimited.com "git-upload-pack \\'fsd-omega-force/runtime-terror/backlyst-backend.git\\'"
+debug1: Reading configuration data /etc/ssh/ssh_config
+debug3: /etc/ssh/ssh_config line 22: Including file /etc/ssh/ssh_config.d/100-macos.conf depth 0
+debug1: Reading configuration data /etc/ssh/ssh_config.d/100-macos.conf
+debug1: /etc/ssh/ssh_config.d/100-macos.conf line 1: Applying options for *
+debug3: /etc/ssh/ssh_config.d/100-macos.conf line 3: Including file /etc/ssh/crypto.conf depth 1
+debug1: Reading configuration data /etc/ssh/crypto.conf
+debug3: kex names ok: [ecdh-sha2-nistp256]
+debug3: expanded UserKnownHostsFile '~/.ssh/known_hosts' -> '/Users/betopia/.ssh/known_hosts'
+debug3: expanded UserKnownHostsFile '~/.ssh/known_hosts2' -> '/Users/betopia/.ssh/known_hosts2'
+debug1: Authenticator provider $SSH_SK_PROVIDER did not resolve; disabling
+debug2: resolving "gitlab.betopialimited.com" port 22
+debug3: resolve_host: lookup gitlab.betopialimited.com:22
+debug3: channel_clear_timeouts: clearing
+debug3: ssh_connect_direct: entering
+debug1: Connecting to gitlab.betopialimited.com [182.252.82.99] port 22.
+debug3: set_sock_tos: set socket 5 IP_TOS 0xb8
+debug2: fd 5 setting O_NONBLOCK
+debug1: connect to address 182.252.82.99 port 22: Operation timed out
+ssh: connect to host gitlab.betopialimited.com port 22: Operation timed out
+fatal: Could not read from remote repository.
+
+Please make sure you have the correct access rights
+and the repository exists.
+REMOTE_PROBE_EXIT_CODE=128
+
+=== REPORT END ===

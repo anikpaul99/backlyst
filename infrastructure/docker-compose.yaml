@@ -1,0 +1,99 @@
+services:
+  caddy:
+    image: caddy:2-alpine
+    container_name: backlyst-caddy
+    restart: always
+    profiles: [prod]
+    ports:
+      - "80:80"
+      - "443:443"
+      - "4000:4000"   # Backend  (proxied -> backend:5000)
+      - "4001:4001"   # Frontend (proxied -> frontend:3000)
+      - "4002:4002"   # Dashboard (proxied -> dashboard:3043)
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile
+      - caddy_data:/data
+      - caddy_config:/config
+    networks:
+      - backlystapp
+    depends_on:
+      - frontend
+      - backend
+      - dashboard
+
+  # Database Service
+  postgres:
+    image: postgres:15-alpine
+    container_name: backlyst-db
+    restart: always
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      POSTGRES_DB: ${POSTGRES_DB:-mydb}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - backlystapp
+
+  # Redis Service
+  redis:
+    image: redis:7-alpine
+    container_name: backlyst-redis
+    restart: always
+    command: redis-server --appendonly yes
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    networks:
+      - backlystapp
+
+  # Backend Service (host 8089 -> container 5000; internal DNS name "backend" resolves to container port 5000)
+  backend:
+    image: softvence/backlystapp-backend:latest
+    container_name: backlyst-backend
+    restart: always
+    ports:
+      - "8089:5000"
+    depends_on:
+      - postgres
+      - redis
+    env_file:
+      - .env
+    environment:
+      - DATABASE_URL=postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgres:5432/${POSTGRES_DB:-mydb}?schema=public
+    networks:
+      - backlystapp
+
+  # Frontend Service (host 3033 -> container 3000; internal DNS name "frontend" resolves to container port 3000)
+  frontend:
+    image: softvence/backlystapp-frontend:latest
+    container_name: backlyst-frontend
+    restart: always
+    ports:
+      - "3033:3000"
+    networks:
+      - backlystapp
+
+  # Admin Dashboard Service (host 3043 -> container 3043)
+  dashboard:
+    image: softvence/backlystapp-dashboard:latest
+    container_name: backlyst-dashboard
+    restart: always
+    ports:
+      - "3043:3043"
+    networks:
+      - backlystapp
+
+networks:
+  backlystapp:
+    driver: bridge
+
+volumes:
+  postgres_data:
+  redis_data:
+  caddy_data:
+  caddy_config:

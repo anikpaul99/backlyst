@@ -1,0 +1,1386 @@
+=== REPOSITORY IDENTITY ===
+PWD=/Users/betopia/Desktop/projects/tommackay001 || FO528F3AACFC7/backlyst-backend
+BRANCH=fix/prisma-migration-history
+HEAD=acfd73c5b32dec58784de528677409221c9cf3ba
+
+=== WEBSITE SERVICE UPDATE METHOD ===
+FILE=src/modules/website/website.service.ts
+PATTERN=^\s*async\s+update\s*\(
+LINES=584-752
+   584	        reliabilityScore: true,
+   585	        avgQualityRating: true,
+   586	        reputationScore: true,
+   587	      },
+   588	    });
+   589	
+   590	    if (!profile) {
+   591	      throw new NotFoundException('Trust profile not found');
+   592	    }
+   593	
+   594	    return sendResponse('Trust metrics fetched successfully', profile);
+   595	  }
+   596	
+   597	  async update(id: string, currentUserId: string, payload: UpdateWebsiteDto) {
+   598	    const website = await this.prisma.website.findUnique({
+   599	      where: { id },
+   600	      select: {
+   601	        id: true,
+   602	        authorId: true,
+   603	        isDeleted: true,
+   604	      },
+   605	    });
+   606	
+   607	    if (!website || website.isDeleted) {
+   608	      throw new NotFoundException('Website not found');
+   609	    }
+   610	
+   611	    if (website.authorId !== currentUserId) {
+   612	      throw new ForbiddenException('You cannot update this website');
+   613	    }
+   614	
+   615	    const updateData: Prisma.WebsiteUpdateInput = {};
+   616	
+   617	    let categoryCreates: { categoryId: string; role: any }[] | undefined =
+   618	      undefined;
+   619	
+   620	    if (
+   621	      payload.marketplaceCategoryId ||
+   622	      payload.secondaryMarketplaceCategoryIds
+   623	    ) {
+   624	      // Fetch current categories if we are doing a partial update
+   625	      const existingCategories =
+   626	        await this.prisma.websiteMarketplaceCategory.findMany({
+   627	          where: { websiteId: id },
+   628	        });
+   629	
+   630	      const currentPrimary = existingCategories.find(
+   631	        (c) => c.role === 'PRIMARY',
+   632	      )?.categoryId;
+   633	      const currentSecondary = existingCategories
+   634	        .filter((c) => c.role === 'SECONDARY')
+   635	        .map((c) => c.categoryId);
+   636	
+   637	      const finalPrimary =
+   638	        payload.marketplaceCategoryId !== undefined
+   639	          ? payload.marketplaceCategoryId
+   640	          : currentPrimary;
+   641	      const finalSecondary =
+   642	        payload.secondaryMarketplaceCategoryIds !== undefined
+   643	          ? payload.secondaryMarketplaceCategoryIds
+   644	          : currentSecondary;
+   645	
+   646	      if (!finalPrimary) {
+   647	        throw new BadRequestException('Primary category is required.');
+   648	      }
+   649	
+   650	      const uniqueSecondaryIds = [...new Set(finalSecondary)];
+   651	      if (uniqueSecondaryIds.includes(finalPrimary)) {
+   652	        throw new BadRequestException(
+   653	          'A category cannot be both PRIMARY and SECONDARY.',
+   654	        );
+   655	      }
+   656	
+   657	      const allCatIds = [finalPrimary, ...uniqueSecondaryIds];
+   658	      const cats = await this.prisma.marketplaceCategory.findMany({
+   659	        where: { id: { in: allCatIds }, enabled: true },
+   660	      });
+   661	      if (cats.length !== allCatIds.length) {
+   662	        throw new NotFoundException(
+   663	          'One or more Marketplace Categories are not found or disabled',
+   664	        );
+   665	      }
+   666	
+   667	      categoryCreates = [
+   668	        { categoryId: finalPrimary, role: 'PRIMARY' as any },
+   669	        ...uniqueSecondaryIds.map((cid) => ({
+   670	          categoryId: cid,
+   671	          role: 'SECONDARY' as any,
+   672	        })),
+   673	      ];
+   674	    }
+   675	
+   676	    let newMarketplaceTagIds: string[] | undefined;
+   677	    if (payload.marketplaceTagIds) {
+   678	      newMarketplaceTagIds = [...new Set(payload.marketplaceTagIds)];
+   679	      if (newMarketplaceTagIds.length > 0) {
+   680	        const tags = await this.prisma.marketplaceTag.findMany({
+   681	          where: { id: { in: newMarketplaceTagIds }, enabled: true },
+   682	        });
+   683	        if (tags.length !== newMarketplaceTagIds.length) {
+   684	          throw new NotFoundException(
+   685	            'One or more Marketplace Tags are invalid or disabled',
+   686	          );
+   687	        }
+   688	      }
+   689	    }
+   690	
+   691	    Object.assign(updateData, {
+   692	      ...(payload.name && { name: payload.name }),
+   693	      ...(payload.industry && { industry: payload.industry }),
+   694	      ...(payload.country && { country: payload.country }),
+   695	      ...(payload.description && { description: payload.description }),
+   696	      ...(payload.tagline && { tagline: payload.tagline }),
+   697	      ...(payload.logoKey && { logoKey: payload.logoKey }),
+   698	      ...(categoryCreates && {
+   699	        marketplaceCategories: {
+   700	          deleteMany: {},
+   701	          create: categoryCreates,
+   702	        },
+   703	      }),
+   704	      ...(payload.marketplaceTagIds && {
+   705	        marketplaceTags: {
+   706	          deleteMany: {},
+   707	          create: newMarketplaceTagIds?.map((id) => ({ tagId: id })) || [],
+   708	        },
+   709	      }),
+   710	    });
+   711	
+   712	    if (Object.keys(updateData).length === 0) {
+   713	      return sendResponse('Nothing to update', null);
+   714	    }
+   715	
+   716	    const result = await this.prisma.website.update({
+   717	      where: { id },
+   718	      data: updateData,
+   719	      select: {
+   720	        id: true,
+   721	        name: true,
+   722	        websiteUrl: true,
+   723	        industry: true,
+   724	        country: true,
+   725	        verificationStatus: true,
+   726	        description: true,
+   727	        tagline: true,
+   728	        verifiedAt: true,
+   729	        verifiedMethod: true,
+   730	        logoKey: true,
+   731	      },
+   732	    });
+   733	
+   734	    const logoUrl = await this.s3.resolveFileUrl(result.logoKey ?? null);
+   735	
+   736	    return sendResponse('Website updated successfully', {
+   737	      ...result,
+   738	      logoUrl,
+   739	    });
+   740	  }
+   741	
+   742	  async remove(id: string, currentUserId: string, currentUserRole: UserRole) {
+   743	    const website = await this.prisma.website.findFirst({
+   744	      where: {
+   745	        id,
+   746	        isDeleted: false,
+   747	      },
+   748	    });
+   749	
+   750	    if (!website) {
+   751	      throw new NotFoundException('Website not found');
+   752	    }
+
+=== POSSIBLE OWNERSHIP OR ACCESS HELPER ===
+FILE=src/modules/website/website.service.ts
+PATTERN=NOT_FOUND
+METHOD_NOT_FOUND
+
+=== WEBSITE SERVICE FIND-ONE METHOD ===
+FILE=src/modules/website/website.service.ts
+PATTERN=^\s*async\s+findOne\s*\(
+LINES=428-530
+   428	        isFlag: true,
+   429	        updatedAt: true,
+   430	      },
+   431	    });
+   432	
+   433	    return sendResponse(
+   434	      nextFlagStatus
+   435	        ? 'Website flagged successfully'
+   436	        : 'Website unflagged successfully',
+   437	      updatedWebsite,
+   438	    );
+   439	  }
+   440	
+   441	  async findOne(id: string, currentUserId: string, currentUserRole: UserRole) {
+   442	    const website = await this.prisma.website.findFirst({
+   443	      where: {
+   444	        id,
+   445	        isDeleted: false,
+   446	      },
+   447	    });
+   448	
+   449	    if (!website) {
+   450	      throw new NotFoundException('Website not found');
+   451	    }
+   452	
+   453	    this.ensureAccess(website.authorId, currentUserId, currentUserRole);
+   454	
+   455	    // Spec §22: surface read-only trust indicators on the public website profile.
+   456	    // Only the user-visible metrics are exposed; internal risk/failed/restriction
+   457	    // fields are intentionally excluded.
+   458	    const trust = await this.getPublicTrustBlock(id);
+   459	
+   460	    const mozAnalytics:
+   461	      | Awaited<ReturnType<TaskRequesterService['getDomainMozStats']>>['data']
+   462	      | null = null;
+   463	
+   464	    try {
+   465	      const website = await this.prisma.website.findFirst({
+   466	        where: {
+   467	          id,
+   468	          isDeleted: false,
+   469	        },
+   470	      });
+   471	
+   472	      if (!website) {
+   473	        throw new NotFoundException('Website not found');
+   474	      }
+   475	
+   476	      this.ensureAccess(website.authorId, currentUserId, currentUserRole);
+   477	
+   478	      let mozAnalytics: unknown = null;
+   479	      let mozAnalyticsError: string | null = null;
+   480	
+   481	      try {
+   482	        const mozStats = await this.taskRequesterService.getDomainMozStats(
+   483	          website.websiteUrl,
+   484	        );
+   485	
+   486	        mozAnalytics = mozStats.data;
+   487	      } catch (error) {
+   488	        mozAnalyticsError =
+   489	          error instanceof Error ? error.message : 'Failed to fetch MOZ stats';
+   490	      }
+   491	
+   492	      const logoUrl = await this.s3.resolveFileUrl(website.logoKey ?? null);
+   493	
+   494	      return sendResponse('Website fetched successfully', {
+   495	        ...website,
+   496	        logoUrl,
+   497	        mozAnalytics,
+   498	        mozAnalyticsError,
+   499	        trust,
+   500	      });
+   501	    } catch (error) {
+   502	      const message =
+   503	        error instanceof Error ? error.message : 'Unknown MOZ analytics error';
+   504	
+   505	      this.logger.warn(
+   506	        `Failed to fetch MOZ analytics for website ${website.id}: ${message}`,
+   507	      );
+   508	    }
+   509	
+   510	    const logoUrl = await this.s3.resolveFileUrl(website.logoKey ?? null);
+   511	
+   512	    return sendResponse('Website fetched successfully', {
+   513	      ...website,
+   514	      logoUrl,
+   515	      mozAnalytics,
+   516	      trust,
+   517	    });
+   518	  }
+   519	
+   520	  /**
+   521	   * Spec §22: build the read-only trust indicator block from a website's
+   522	   * matching profile. Only user-visible metrics are returned; internal
+   523	   * `riskScore`, `failedInteractions`, and `restrictions` are excluded.
+   524	   * Returns `null` when no matching profile exists (so callers can omit it).
+   525	   */
+   526	  async getPublicTrustBlock(websiteId: string): Promise<{
+   527	    reliabilityScore: number;
+   528	    reputationScore: number;
+   529	    completedInteractions: number;
+   530	    completionRate: number;
+
+=== FULL FILE: src/modules/website/dto/update-website.dto.ts ===
+     1	import {
+     2	  IsOptional,
+     3	  IsString,
+     4	  MaxLength,
+     5	  IsArray,
+     6	  IsUUID,
+     7	  ArrayUnique,
+     8	} from 'class-validator';
+     9	import { ApiPropertyOptional } from '@nestjs/swagger';
+    10	
+    11	export class UpdateWebsiteDto {
+    12	  @ApiPropertyOptional({ example: 'My Startup' })
+    13	  @IsOptional()
+    14	  @IsString()
+    15	  name?: string;
+    16	
+    17	  @ApiPropertyOptional({ example: 'A platform for developers' })
+    18	  @IsOptional()
+    19	  @IsString()
+    20	  @MaxLength(1000)
+    21	  description?: string;
+    22	
+    23	  @ApiPropertyOptional({ example: 'Technology' })
+    24	  @IsOptional()
+    25	  @IsString()
+    26	  industry?: string;
+    27	
+    28	  @ApiPropertyOptional({ example: 'Bangladesh' })
+    29	  @IsOptional()
+    30	  @IsString()
+    31	  country?: string;
+    32	
+    33	  @ApiPropertyOptional({ example: 'Build faster with AI tools' })
+    34	  @IsOptional()
+    35	  @IsString()
+    36	  @MaxLength(200)
+    37	  tagline?: string;
+    38	
+    39	  @IsString()
+    40	  @IsOptional()
+    41	  @ApiPropertyOptional({ example: 'b1_9a2f1b8415412' })
+    42	  logoKey?: string;
+    43	
+    44	  @ApiPropertyOptional({
+    45	    description: 'Marketplace Category ID',
+    46	  })
+    47	  @IsOptional()
+    48	  @IsUUID('4')
+    49	  marketplaceCategoryId?: string;
+    50	
+    51	  @ApiPropertyOptional({
+    52	    description: 'Marketplace Tag IDs',
+    53	  })
+    54	  @IsOptional()
+    55	  @IsArray()
+    56	  @ArrayUnique()
+    57	  @IsUUID('4', { each: true })
+    58	  marketplaceTagIds?: string[];
+    59	
+    60	  @ApiPropertyOptional({
+    61	    description: 'Secondary Marketplace Category IDs',
+    62	  })
+    63	  @IsOptional()
+    64	  @IsArray()
+    65	  @ArrayUnique()
+    66	  @IsUUID('4', { each: true })
+    67	  secondaryMarketplaceCategoryIds?: string[];
+    68	}
+
+=== CONTROLLER GUARDS AND UPDATE ROUTE ===
+     1	import {
+     2	  Body,
+     3	  Controller,
+     4	  Delete,
+     5	  Get,
+     6	  Param,
+     7	  Patch,
+     8	  Post,
+     9	  Query,
+    10	  Req,
+    11	  UseGuards,
+    12	} from '@nestjs/common';
+    13	import {
+    14	  UserRole,
+    15	  WebsiteVerificationStatus,
+    16	  WebsiteVerificationType,
+    17	} from '@prisma/client';
+    18	import { Request } from 'express';
+    19	import { CreateWebsiteDto } from './dto/create-website.dto';
+    20	import { UpdateWebsiteDto } from './dto/update-website.dto';
+    21	import { WebsiteService } from './website.service';
+    22	import { UserGuard } from 'src/common/guards/auth/user.guard';
+    23	import { AdminGuard } from 'src/common/guards/auth/admin.guard';
+    24	import {
+    25	  ApiBearerAuth,
+    26	  ApiOperation,
+    27	  ApiParam,
+    28	  ApiQuery,
+    29	} from '@nestjs/swagger';
+    30	import { CurrentUser } from 'src/common/decorator/current-user.decorator';
+    31	import { ACCESS_TOKEN } from 'src/common/constants/auth.constants';
+    32	import { JwtAuthGuard } from 'src/modules/auth/guards/jwt-auth.guard';
+    33	
+    34	type AuthenticatedRequest = Request & {
+    35	  user: {
+    36	    id: string;
+    37	    role: UserRole;
+    38	  };
+    39	};
+    40	
+    41	@Controller('website')
+    42	@UserGuard()
+    43	@ApiBearerAuth(ACCESS_TOKEN)
+    44	export class WebsiteController {
+    45	  constructor(private readonly websiteService: WebsiteService) {}
+    46	
+    47	  @Post()
+    48	  @ApiOperation({
+    49	    summary: 'Create website',
+    50	    description:
+    51	      'Allows an authenticated user to register a new website. This endpoint stores the website URL along with metadata required for later verification.',
+    52	  })
+    53	  create(
+    54	    @Req() req: AuthenticatedRequest,
+    55	    @Body() createWebsiteDto: CreateWebsiteDto,
+   225	    description: 'Unique identifier of the website',
+   226	    example: 'website_123',
+   227	  })
+   228	  getTrust(
+   229	    @Param('id') id: string,
+   230	    @CurrentUser('id') userId: string,
+   231	    @CurrentUser('role') role: UserRole,
+   232	  ) {
+   233	    return this.websiteService.getTrustMetrics(id, userId, role);
+   234	  }
+   235	
+   236	  @Get(':id')
+   237	  @ApiOperation({
+   238	    summary: 'Get website by ID',
+   239	    description:
+   240	      'Retrieves a single website by its ID. Access may vary based on user role and ownership.',
+   241	  })
+   242	  @ApiParam({
+   243	    name: 'id',
+   244	    type: String,
+   245	    description: 'Unique identifier of the website',
+   246	    example: 'website_123',
+   247	  })
+   248	  findOne(@Param('id') id: string, @Req() req: AuthenticatedRequest) {
+   249	    return this.websiteService.findOne(id, req.user.id, req.user.role);
+   250	  }
+   251	
+   252	  @Patch(':id')
+   253	  @ApiOperation({
+   254	    summary: 'Update website',
+   255	    description:
+   256	      'Updates an existing website. Only the owner or authorized admin can perform this action.',
+   257	  })
+   258	  @ApiParam({
+   259	    name: 'id',
+   260	    type: String,
+   261	    description: 'Unique identifier of the website to update',
+   262	    example: 'website_123',
+   263	  })
+   264	  update(
+   265	    @Param('id') id: string,
+   266	    @CurrentUser('id') userId: string,
+   267	    @Body() updateWebsiteDto: UpdateWebsiteDto,
+   268	  ) {
+   269	    return this.websiteService.update(id, userId, updateWebsiteDto);
+   270	  }
+   271	
+   272	  @Delete(':id')
+   273	  @ApiOperation({
+   274	    summary: 'Delete website',
+   275	    description:
+   276	      'Deletes a website by ID. Access is restricted based on ownership or admin role.',
+   277	  })
+   278	  @ApiParam({
+   279	    name: 'id',
+   280	    type: String,
+   281	    description: 'Unique identifier of the website to delete',
+   282	    example: 'website_123',
+   283	  })
+   284	  remove(@Param('id') id: string, @Req() req: AuthenticatedRequest) {
+   285	    return this.websiteService.remove(id, req.user.id, req.user.role);
+   286	  }
+
+=== EXISTING WEBSITE UPDATE TEST COVERAGE ===
+
+$ rg -n -C 15 PATCH /website|patch\('/website|patch\(`/website|websiteService\.update|TC-WF-009 test src --glob=*.ts
+src/modules/website/website.controller.ts-254-    summary: 'Update website',
+src/modules/website/website.controller.ts-255-    description:
+src/modules/website/website.controller.ts-256-      'Updates an existing website. Only the owner or authorized admin can perform this action.',
+src/modules/website/website.controller.ts-257-  })
+src/modules/website/website.controller.ts-258-  @ApiParam({
+src/modules/website/website.controller.ts-259-    name: 'id',
+src/modules/website/website.controller.ts-260-    type: String,
+src/modules/website/website.controller.ts-261-    description: 'Unique identifier of the website to update',
+src/modules/website/website.controller.ts-262-    example: 'website_123',
+src/modules/website/website.controller.ts-263-  })
+src/modules/website/website.controller.ts-264-  update(
+src/modules/website/website.controller.ts-265-    @Param('id') id: string,
+src/modules/website/website.controller.ts-266-    @CurrentUser('id') userId: string,
+src/modules/website/website.controller.ts-267-    @Body() updateWebsiteDto: UpdateWebsiteDto,
+src/modules/website/website.controller.ts-268-  ) {
+src/modules/website/website.controller.ts:269:    return this.websiteService.update(id, userId, updateWebsiteDto);
+src/modules/website/website.controller.ts-270-  }
+src/modules/website/website.controller.ts-271-
+src/modules/website/website.controller.ts-272-  @Delete(':id')
+src/modules/website/website.controller.ts-273-  @ApiOperation({
+src/modules/website/website.controller.ts-274-    summary: 'Delete website',
+src/modules/website/website.controller.ts-275-    description:
+src/modules/website/website.controller.ts-276-      'Deletes a website by ID. Access is restricted based on ownership or admin role.',
+src/modules/website/website.controller.ts-277-  })
+src/modules/website/website.controller.ts-278-  @ApiParam({
+src/modules/website/website.controller.ts-279-    name: 'id',
+src/modules/website/website.controller.ts-280-    type: String,
+src/modules/website/website.controller.ts-281-    description: 'Unique identifier of the website to delete',
+src/modules/website/website.controller.ts-282-    example: 'website_123',
+src/modules/website/website.controller.ts-283-  })
+src/modules/website/website.controller.ts-284-  remove(@Param('id') id: string, @Req() req: AuthenticatedRequest) {
+RG_EXIT_CODE=0
+
+$ rg -n -C 15 ForbiddenException|NotFoundException|Website not found|authorId.*userId src/modules/website --glob=*.ts
+src/modules/website/website.service.ts-1-import {
+src/modules/website/website.service.ts-2-  BadRequestException,
+src/modules/website/website.service.ts-3-  ConflictException,
+src/modules/website/website.service.ts:4:  ForbiddenException,
+src/modules/website/website.service.ts-5-  Injectable,
+src/modules/website/website.service.ts:6:  NotFoundException,
+src/modules/website/website.service.ts-7-  Logger,
+src/modules/website/website.service.ts-8-} from '@nestjs/common';
+src/modules/website/website.service.ts-9-import {
+src/modules/website/website.service.ts-10-  Prisma,
+src/modules/website/website.service.ts-11-  UserRole,
+src/modules/website/website.service.ts-12-  WebsiteVerificationStatus,
+src/modules/website/website.service.ts-13-  WebsiteVerificationType,
+src/modules/website/website.service.ts-14-} from '@prisma/client';
+src/modules/website/website.service.ts-15-import { PrismaService } from 'src/prisma/prisma.service';
+src/modules/website/website.service.ts-16-import { sendResponse } from 'src/utils/sendResponse';
+src/modules/website/website.service.ts-17-import { CreateWebsiteDto } from './dto/create-website.dto';
+src/modules/website/website.service.ts-18-import { UpdateWebsiteDto } from './dto/update-website.dto';
+src/modules/website/website.service.ts-19-import { AwsS3Service } from 'src/common/upload-file/aws-s3.service';
+src/modules/website/website.service.ts-20-
+src/modules/website/website.service.ts-21-// import { S3UploadService } from 'src/common/upload-file/s3-upload.service';
+--
+src/modules/website/website.service.ts-102-    }
+src/modules/website/website.service.ts-103-
+src/modules/website/website.service.ts-104-    const secondaryIds = createWebsiteDto.secondaryMarketplaceCategoryIds || [];
+src/modules/website/website.service.ts-105-    const uniqueSecondaryIds = [...new Set(secondaryIds)];
+src/modules/website/website.service.ts-106-    if (uniqueSecondaryIds.includes(finalCategoryId)) {
+src/modules/website/website.service.ts-107-      throw new BadRequestException(
+src/modules/website/website.service.ts-108-        'A category cannot be both PRIMARY and SECONDARY.',
+src/modules/website/website.service.ts-109-      );
+src/modules/website/website.service.ts-110-    }
+src/modules/website/website.service.ts-111-
+src/modules/website/website.service.ts-112-    const allCatIds = [finalCategoryId, ...uniqueSecondaryIds];
+src/modules/website/website.service.ts-113-    const cats = await this.prisma.marketplaceCategory.findMany({
+src/modules/website/website.service.ts-114-      where: { id: { in: allCatIds }, enabled: true },
+src/modules/website/website.service.ts-115-    });
+src/modules/website/website.service.ts-116-    if (cats.length !== allCatIds.length) {
+src/modules/website/website.service.ts:117:      throw new NotFoundException(
+src/modules/website/website.service.ts-118-        'One or more Marketplace Categories are not found or disabled',
+src/modules/website/website.service.ts-119-      );
+src/modules/website/website.service.ts-120-    }
+src/modules/website/website.service.ts-121-
+src/modules/website/website.service.ts-122-    const finalTagIds =
+src/modules/website/website.service.ts-123-      createWebsiteDto.marketplaceTagIds ||
+src/modules/website/website.service.ts-124-      createWebsiteDto.marketplaceTagKeys ||
+src/modules/website/website.service.ts-125-      [];
+src/modules/website/website.service.ts-126-    if (
+src/modules/website/website.service.ts-127-      createWebsiteDto.marketplaceTagIds &&
+src/modules/website/website.service.ts-128-      createWebsiteDto.marketplaceTagKeys
+src/modules/website/website.service.ts-129-    ) {
+src/modules/website/website.service.ts-130-      const set1 = new Set(createWebsiteDto.marketplaceTagIds);
+src/modules/website/website.service.ts-131-      const set2 = new Set(createWebsiteDto.marketplaceTagKeys);
+src/modules/website/website.service.ts-132-      if (set1.size !== set2.size || [...set1].some((id) => !set2.has(id))) {
+src/modules/website/website.service.ts-133-        throw new BadRequestException(
+src/modules/website/website.service.ts-134-          'marketplaceTagIds and marketplaceTagKeys cannot have conflicting values.',
+src/modules/website/website.service.ts-135-        );
+src/modules/website/website.service.ts-136-      }
+src/modules/website/website.service.ts-137-    }
+src/modules/website/website.service.ts-138-
+src/modules/website/website.service.ts-139-    const uniqueTagIds = [...new Set(finalTagIds)];
+src/modules/website/website.service.ts-140-    if (uniqueTagIds.length > 0) {
+src/modules/website/website.service.ts-141-      const tags = await this.prisma.marketplaceTag.findMany({
+src/modules/website/website.service.ts-142-        where: { id: { in: uniqueTagIds }, enabled: true },
+src/modules/website/website.service.ts-143-      });
+src/modules/website/website.service.ts-144-      if (tags.length !== uniqueTagIds.length) {
+src/modules/website/website.service.ts:145:        throw new NotFoundException(
+src/modules/website/website.service.ts-146-          'One or more Marketplace Tags are invalid or disabled',
+src/modules/website/website.service.ts-147-        );
+src/modules/website/website.service.ts-148-      }
+src/modules/website/website.service.ts-149-    }
+src/modules/website/website.service.ts-150-
+src/modules/website/website.service.ts-151-    try {
+src/modules/website/website.service.ts-152-      const result = await this.prisma.website.create({
+src/modules/website/website.service.ts-153-        data: {
+src/modules/website/website.service.ts-154-          authorId,
+src/modules/website/website.service.ts-155-          name: createWebsiteDto.name,
+src/modules/website/website.service.ts-156-          websiteUrl,
+src/modules/website/website.service.ts-157-          industry: createWebsiteDto.industry,
+src/modules/website/website.service.ts-158-          country: createWebsiteDto.country,
+src/modules/website/website.service.ts-159-          rootDomain,
+src/modules/website/website.service.ts-160-          marketplaceCategories: {
+--
+src/modules/website/website.service.ts-361-      verificationRequestStatus,
+src/modules/website/website.service.ts-362-    );
+src/modules/website/website.service.ts-363-  }
+src/modules/website/website.service.ts-364-
+src/modules/website/website.service.ts-365-  async lockWebsite(websiteId: string) {
+src/modules/website/website.service.ts-366-    const website = await this.prisma.website.findUnique({
+src/modules/website/website.service.ts-367-      where: { id: websiteId },
+src/modules/website/website.service.ts-368-      select: {
+src/modules/website/website.service.ts-369-        id: true,
+src/modules/website/website.service.ts-370-        isDeleted: true,
+src/modules/website/website.service.ts-371-        isWalletLock: true,
+src/modules/website/website.service.ts-372-      },
+src/modules/website/website.service.ts-373-    });
+src/modules/website/website.service.ts-374-
+src/modules/website/website.service.ts-375-    if (!website || website.isDeleted) {
+src/modules/website/website.service.ts:376:      throw new NotFoundException('Website not found');
+src/modules/website/website.service.ts-377-    }
+src/modules/website/website.service.ts-378-
+src/modules/website/website.service.ts-379-    const nextWalletLockStatus = !website.isWalletLock;
+src/modules/website/website.service.ts-380-
+src/modules/website/website.service.ts-381-    const updatedWebsite = await this.prisma.website.update({
+src/modules/website/website.service.ts-382-      where: { id: websiteId },
+src/modules/website/website.service.ts-383-      data: {
+src/modules/website/website.service.ts-384-        isWalletLock: nextWalletLockStatus,
+src/modules/website/website.service.ts-385-      },
+src/modules/website/website.service.ts-386-      select: {
+src/modules/website/website.service.ts-387-        id: true,
+src/modules/website/website.service.ts-388-        name: true,
+src/modules/website/website.service.ts-389-        websiteUrl: true,
+src/modules/website/website.service.ts-390-        isWalletLock: true,
+src/modules/website/website.service.ts-391-        updatedAt: true,
+--
+src/modules/website/website.service.ts-399-      updatedWebsite,
+src/modules/website/website.service.ts-400-    );
+src/modules/website/website.service.ts-401-  }
+src/modules/website/website.service.ts-402-
+src/modules/website/website.service.ts-403-  async flagWebsite(websiteId: string) {
+src/modules/website/website.service.ts-404-    const website = await this.prisma.website.findUnique({
+src/modules/website/website.service.ts-405-      where: { id: websiteId },
+src/modules/website/website.service.ts-406-      select: {
+src/modules/website/website.service.ts-407-        id: true,
+src/modules/website/website.service.ts-408-        isDeleted: true,
+src/modules/website/website.service.ts-409-        isFlag: true,
+src/modules/website/website.service.ts-410-      },
+src/modules/website/website.service.ts-411-    });
+src/modules/website/website.service.ts-412-
+src/modules/website/website.service.ts-413-    if (!website || website.isDeleted) {
+src/modules/website/website.service.ts:414:      throw new NotFoundException('Website not found');
+src/modules/website/website.service.ts-415-    }
+src/modules/website/website.service.ts-416-
+src/modules/website/website.service.ts-417-    const nextFlagStatus = !website.isFlag;
+src/modules/website/website.service.ts-418-
+src/modules/website/website.service.ts-419-    const updatedWebsite = await this.prisma.website.update({
+src/modules/website/website.service.ts-420-      where: { id: websiteId },
+src/modules/website/website.service.ts-421-      data: {
+src/modules/website/website.service.ts-422-        isFlag: nextFlagStatus,
+src/modules/website/website.service.ts-423-      },
+src/modules/website/website.service.ts-424-      select: {
+src/modules/website/website.service.ts-425-        id: true,
+src/modules/website/website.service.ts-426-        name: true,
+src/modules/website/website.service.ts-427-        websiteUrl: true,
+src/modules/website/website.service.ts-428-        isFlag: true,
+src/modules/website/website.service.ts-429-        updatedAt: true,
+--
+src/modules/website/website.service.ts-435-        ? 'Website flagged successfully'
+src/modules/website/website.service.ts-436-        : 'Website unflagged successfully',
+src/modules/website/website.service.ts-437-      updatedWebsite,
+src/modules/website/website.service.ts-438-    );
+src/modules/website/website.service.ts-439-  }
+src/modules/website/website.service.ts-440-
+src/modules/website/website.service.ts-441-  async findOne(id: string, currentUserId: string, currentUserRole: UserRole) {
+src/modules/website/website.service.ts-442-    const website = await this.prisma.website.findFirst({
+src/modules/website/website.service.ts-443-      where: {
+src/modules/website/website.service.ts-444-        id,
+src/modules/website/website.service.ts-445-        isDeleted: false,
+src/modules/website/website.service.ts-446-      },
+src/modules/website/website.service.ts-447-    });
+src/modules/website/website.service.ts-448-
+src/modules/website/website.service.ts-449-    if (!website) {
+src/modules/website/website.service.ts:450:      throw new NotFoundException('Website not found');
+src/modules/website/website.service.ts-451-    }
+src/modules/website/website.service.ts-452-
+src/modules/website/website.service.ts-453-    this.ensureAccess(website.authorId, currentUserId, currentUserRole);
+src/modules/website/website.service.ts-454-
+src/modules/website/website.service.ts-455-    // Spec §22: surface read-only trust indicators on the public website profile.
+src/modules/website/website.service.ts-456-    // Only the user-visible metrics are exposed; internal risk/failed/restriction
+src/modules/website/website.service.ts-457-    // fields are intentionally excluded.
+src/modules/website/website.service.ts-458-    const trust = await this.getPublicTrustBlock(id);
+src/modules/website/website.service.ts-459-
+src/modules/website/website.service.ts-460-    const mozAnalytics:
+src/modules/website/website.service.ts-461-      | Awaited<ReturnType<TaskRequesterService['getDomainMozStats']>>['data']
+src/modules/website/website.service.ts-462-      | null = null;
+src/modules/website/website.service.ts-463-
+src/modules/website/website.service.ts-464-    try {
+src/modules/website/website.service.ts-465-      const website = await this.prisma.website.findFirst({
+src/modules/website/website.service.ts-466-        where: {
+src/modules/website/website.service.ts-467-          id,
+src/modules/website/website.service.ts-468-          isDeleted: false,
+src/modules/website/website.service.ts-469-        },
+src/modules/website/website.service.ts-470-      });
+src/modules/website/website.service.ts-471-
+src/modules/website/website.service.ts-472-      if (!website) {
+src/modules/website/website.service.ts:473:        throw new NotFoundException('Website not found');
+src/modules/website/website.service.ts-474-      }
+src/modules/website/website.service.ts-475-
+src/modules/website/website.service.ts-476-      this.ensureAccess(website.authorId, currentUserId, currentUserRole);
+src/modules/website/website.service.ts-477-
+src/modules/website/website.service.ts-478-      let mozAnalytics: unknown = null;
+src/modules/website/website.service.ts-479-      let mozAnalyticsError: string | null = null;
+src/modules/website/website.service.ts-480-
+src/modules/website/website.service.ts-481-      try {
+src/modules/website/website.service.ts-482-        const mozStats = await this.taskRequesterService.getDomainMozStats(
+src/modules/website/website.service.ts-483-          website.websiteUrl,
+src/modules/website/website.service.ts-484-        );
+src/modules/website/website.service.ts-485-
+src/modules/website/website.service.ts-486-        mozAnalytics = mozStats.data;
+src/modules/website/website.service.ts-487-      } catch (error) {
+src/modules/website/website.service.ts-488-        mozAnalyticsError =
+--
+src/modules/website/website.service.ts-557-    currentUserId: string,
+src/modules/website/website.service.ts-558-    currentUserRole: UserRole,
+src/modules/website/website.service.ts-559-  ) {
+src/modules/website/website.service.ts-560-    const website = await this.prisma.website.findFirst({
+src/modules/website/website.service.ts-561-      where: {
+src/modules/website/website.service.ts-562-        id,
+src/modules/website/website.service.ts-563-        isDeleted: false,
+src/modules/website/website.service.ts-564-      },
+src/modules/website/website.service.ts-565-      select: {
+src/modules/website/website.service.ts-566-        id: true,
+src/modules/website/website.service.ts-567-        authorId: true,
+src/modules/website/website.service.ts-568-      },
+src/modules/website/website.service.ts-569-    });
+src/modules/website/website.service.ts-570-
+src/modules/website/website.service.ts-571-    if (!website) {
+src/modules/website/website.service.ts:572:      throw new NotFoundException('Website not found');
+src/modules/website/website.service.ts-573-    }
+src/modules/website/website.service.ts-574-
+src/modules/website/website.service.ts-575-    this.ensureAccess(website.authorId, currentUserId, currentUserRole);
+src/modules/website/website.service.ts-576-
+src/modules/website/website.service.ts-577-    const profile = await this.prisma.websiteMatchingProfile.findUnique({
+src/modules/website/website.service.ts-578-      where: { websiteId: id },
+src/modules/website/website.service.ts-579-      select: {
+src/modules/website/website.service.ts-580-        completedInteractions: true,
+src/modules/website/website.service.ts-581-        successfulInteractions: true,
+src/modules/website/website.service.ts-582-        failedInteractions: true,
+src/modules/website/website.service.ts-583-        completionRate: true,
+src/modules/website/website.service.ts-584-        reliabilityScore: true,
+src/modules/website/website.service.ts-585-        avgQualityRating: true,
+src/modules/website/website.service.ts-586-        reputationScore: true,
+src/modules/website/website.service.ts-587-      },
+src/modules/website/website.service.ts-588-    });
+src/modules/website/website.service.ts-589-
+src/modules/website/website.service.ts-590-    if (!profile) {
+src/modules/website/website.service.ts:591:      throw new NotFoundException('Trust profile not found');
+src/modules/website/website.service.ts-592-    }
+src/modules/website/website.service.ts-593-
+src/modules/website/website.service.ts-594-    return sendResponse('Trust metrics fetched successfully', profile);
+src/modules/website/website.service.ts-595-  }
+src/modules/website/website.service.ts-596-
+src/modules/website/website.service.ts-597-  async update(id: string, currentUserId: string, payload: UpdateWebsiteDto) {
+src/modules/website/website.service.ts-598-    const website = await this.prisma.website.findUnique({
+src/modules/website/website.service.ts-599-      where: { id },
+src/modules/website/website.service.ts-600-      select: {
+src/modules/website/website.service.ts-601-        id: true,
+src/modules/website/website.service.ts-602-        authorId: true,
+src/modules/website/website.service.ts-603-        isDeleted: true,
+src/modules/website/website.service.ts-604-      },
+src/modules/website/website.service.ts-605-    });
+src/modules/website/website.service.ts-606-
+src/modules/website/website.service.ts-607-    if (!website || website.isDeleted) {
+src/modules/website/website.service.ts:608:      throw new NotFoundException('Website not found');
+src/modules/website/website.service.ts-609-    }
+src/modules/website/website.service.ts-610-
+src/modules/website/website.service.ts-611-    if (website.authorId !== currentUserId) {
+src/modules/website/website.service.ts:612:      throw new ForbiddenException('You cannot update this website');
+src/modules/website/website.service.ts-613-    }
+src/modules/website/website.service.ts-614-
+src/modules/website/website.service.ts-615-    const updateData: Prisma.WebsiteUpdateInput = {};
+src/modules/website/website.service.ts-616-
+src/modules/website/website.service.ts-617-    let categoryCreates: { categoryId: string; role: any }[] | undefined =
+src/modules/website/website.service.ts-618-      undefined;
+src/modules/website/website.service.ts-619-
+src/modules/website/website.service.ts-620-    if (
+src/modules/website/website.service.ts-621-      payload.marketplaceCategoryId ||
+src/modules/website/website.service.ts-622-      payload.secondaryMarketplaceCategoryIds
+src/modules/website/website.service.ts-623-    ) {
+src/modules/website/website.service.ts-624-      // Fetch current categories if we are doing a partial update
+src/modules/website/website.service.ts-625-      const existingCategories =
+src/modules/website/website.service.ts-626-        await this.prisma.websiteMarketplaceCategory.findMany({
+src/modules/website/website.service.ts-627-          where: { websiteId: id },
+--
+src/modules/website/website.service.ts-647-        throw new BadRequestException('Primary category is required.');
+src/modules/website/website.service.ts-648-      }
+src/modules/website/website.service.ts-649-
+src/modules/website/website.service.ts-650-      const uniqueSecondaryIds = [...new Set(finalSecondary)];
+src/modules/website/website.service.ts-651-      if (uniqueSecondaryIds.includes(finalPrimary)) {
+src/modules/website/website.service.ts-652-        throw new BadRequestException(
+src/modules/website/website.service.ts-653-          'A category cannot be both PRIMARY and SECONDARY.',
+src/modules/website/website.service.ts-654-        );
+src/modules/website/website.service.ts-655-      }
+src/modules/website/website.service.ts-656-
+src/modules/website/website.service.ts-657-      const allCatIds = [finalPrimary, ...uniqueSecondaryIds];
+src/modules/website/website.service.ts-658-      const cats = await this.prisma.marketplaceCategory.findMany({
+src/modules/website/website.service.ts-659-        where: { id: { in: allCatIds }, enabled: true },
+src/modules/website/website.service.ts-660-      });
+src/modules/website/website.service.ts-661-      if (cats.length !== allCatIds.length) {
+src/modules/website/website.service.ts:662:        throw new NotFoundException(
+src/modules/website/website.service.ts-663-          'One or more Marketplace Categories are not found or disabled',
+src/modules/website/website.service.ts-664-        );
+src/modules/website/website.service.ts-665-      }
+src/modules/website/website.service.ts-666-
+src/modules/website/website.service.ts-667-      categoryCreates = [
+src/modules/website/website.service.ts-668-        { categoryId: finalPrimary, role: 'PRIMARY' as any },
+src/modules/website/website.service.ts-669-        ...uniqueSecondaryIds.map((cid) => ({
+src/modules/website/website.service.ts-670-          categoryId: cid,
+src/modules/website/website.service.ts-671-          role: 'SECONDARY' as any,
+src/modules/website/website.service.ts-672-        })),
+src/modules/website/website.service.ts-673-      ];
+src/modules/website/website.service.ts-674-    }
+src/modules/website/website.service.ts-675-
+src/modules/website/website.service.ts-676-    let newMarketplaceTagIds: string[] | undefined;
+src/modules/website/website.service.ts-677-    if (payload.marketplaceTagIds) {
+src/modules/website/website.service.ts-678-      newMarketplaceTagIds = [...new Set(payload.marketplaceTagIds)];
+src/modules/website/website.service.ts-679-      if (newMarketplaceTagIds.length > 0) {
+src/modules/website/website.service.ts-680-        const tags = await this.prisma.marketplaceTag.findMany({
+src/modules/website/website.service.ts-681-          where: { id: { in: newMarketplaceTagIds }, enabled: true },
+src/modules/website/website.service.ts-682-        });
+src/modules/website/website.service.ts-683-        if (tags.length !== newMarketplaceTagIds.length) {
+src/modules/website/website.service.ts:684:          throw new NotFoundException(
+src/modules/website/website.service.ts-685-            'One or more Marketplace Tags are invalid or disabled',
+src/modules/website/website.service.ts-686-          );
+src/modules/website/website.service.ts-687-        }
+src/modules/website/website.service.ts-688-      }
+src/modules/website/website.service.ts-689-    }
+src/modules/website/website.service.ts-690-
+src/modules/website/website.service.ts-691-    Object.assign(updateData, {
+src/modules/website/website.service.ts-692-      ...(payload.name && { name: payload.name }),
+src/modules/website/website.service.ts-693-      ...(payload.industry && { industry: payload.industry }),
+src/modules/website/website.service.ts-694-      ...(payload.country && { country: payload.country }),
+src/modules/website/website.service.ts-695-      ...(payload.description && { description: payload.description }),
+src/modules/website/website.service.ts-696-      ...(payload.tagline && { tagline: payload.tagline }),
+src/modules/website/website.service.ts-697-      ...(payload.logoKey && { logoKey: payload.logoKey }),
+src/modules/website/website.service.ts-698-      ...(categoryCreates && {
+src/modules/website/website.service.ts-699-        marketplaceCategories: {
+--
+src/modules/website/website.service.ts-736-    return sendResponse('Website updated successfully', {
+src/modules/website/website.service.ts-737-      ...result,
+src/modules/website/website.service.ts-738-      logoUrl,
+src/modules/website/website.service.ts-739-    });
+src/modules/website/website.service.ts-740-  }
+src/modules/website/website.service.ts-741-
+src/modules/website/website.service.ts-742-  async remove(id: string, currentUserId: string, currentUserRole: UserRole) {
+src/modules/website/website.service.ts-743-    const website = await this.prisma.website.findFirst({
+src/modules/website/website.service.ts-744-      where: {
+src/modules/website/website.service.ts-745-        id,
+src/modules/website/website.service.ts-746-        isDeleted: false,
+src/modules/website/website.service.ts-747-      },
+src/modules/website/website.service.ts-748-    });
+src/modules/website/website.service.ts-749-
+src/modules/website/website.service.ts-750-    if (!website) {
+src/modules/website/website.service.ts:751:      throw new NotFoundException('Website not found');
+src/modules/website/website.service.ts-752-    }
+src/modules/website/website.service.ts-753-
+src/modules/website/website.service.ts-754-    this.ensureAccess(website.authorId, currentUserId, currentUserRole);
+src/modules/website/website.service.ts-755-
+src/modules/website/website.service.ts-756-    await this.prisma.website.update({
+src/modules/website/website.service.ts-757-      where: { id },
+src/modules/website/website.service.ts-758-      data: {
+src/modules/website/website.service.ts-759-        isDeleted: true,
+src/modules/website/website.service.ts-760-      },
+src/modules/website/website.service.ts-761-    });
+src/modules/website/website.service.ts-762-
+src/modules/website/website.service.ts-763-    return sendResponse('Website deleted successfully');
+src/modules/website/website.service.ts-764-  }
+src/modules/website/website.service.ts-765-
+src/modules/website/website.service.ts-766-  private ensureAccess(
+src/modules/website/website.service.ts-767-    authorId: string,
+src/modules/website/website.service.ts-768-    currentUserId: string,
+src/modules/website/website.service.ts-769-    currentUserRole: UserRole,
+src/modules/website/website.service.ts-770-  ) {
+src/modules/website/website.service.ts-771-    if (currentUserRole === UserRole.ADMIN) {
+src/modules/website/website.service.ts-772-      return;
+src/modules/website/website.service.ts-773-    }
+src/modules/website/website.service.ts-774-
+src/modules/website/website.service.ts-775-    if (authorId !== currentUserId) {
+src/modules/website/website.service.ts:776:      throw new ForbiddenException('Access denied');
+src/modules/website/website.service.ts-777-    }
+src/modules/website/website.service.ts-778-  }
+src/modules/website/website.service.ts-779-}
+--
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-1-import {
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-2-  BadRequestException,
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-3-  Injectable,
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts:4:  NotFoundException,
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-5-} from '@nestjs/common';
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-6-import { PrismaService } from 'src/prisma/prisma.service';
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-7-import {
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-8-  ApproveWebsiteScreenshotVerificationDto,
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-9-  RejectWebsiteScreenshotVerificationDto,
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-10-} from './dto/verification-response.dto';
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-11-import { sendResponse } from 'src/utils/sendResponse';
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-12-import {
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-13-  Prisma,
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-14-  WebsiteVerificationStatus,
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-15-  WebsiteVerificationType,
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-16-} from '@prisma/client';
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-17-import { MailService } from 'src/common/utils/mail/mail.service';
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-18-import { AddWebsiteVerificationMetaTagDto } from './dto/add-verification-meta-tag.dto';
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-19-import { AwsS3Service } from 'src/common/upload-file/aws-s3.service';
+--
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-362-          },
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-363-        },
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-364-
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-365-        manuallyReviewedByAdmin: {
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-366-          select: {
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-367-            id: true,
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-368-            name: true,
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-369-            email: true,
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-370-            imageKey: true,
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-371-          },
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-372-        },
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-373-      },
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-374-    });
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-375-
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-376-    if (!verification) {
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts:377:      throw new NotFoundException('Verification not found');
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-378-    }
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-379-
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-380-    const [screenshotUrl, logoUrl, authorImageUrl, adminImageUrl] =
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-381-      await Promise.all([
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-382-        verification.type === WebsiteVerificationType.SCREENSHOT_URL &&
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-383-        verification.screenshotImageKey
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-384-          ? this.s3
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-385-              .getDownloadUrl(verification.screenshotImageKey)
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-386-              .then((r) => r.downloadUrl)
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-387-          : null,
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-388-
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-389-        verification.website?.logoKey
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-390-          ? this.s3
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-391-              .getDownloadUrl(verification.website.logoKey)
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-392-              .then((r) => r.downloadUrl)
+--
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-483-    const website = await this.prisma.website.findUnique({
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-484-      where: { id: websiteId },
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-485-      select: {
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-486-        id: true,
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-487-        name: true,
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-488-        websiteUrl: true,
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-489-        isDeleted: true,
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-490-        verificationStatus: true,
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-491-        verifiedAt: true,
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-492-        verifiedMethod: true,
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-493-        latestVerificationId: true,
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-494-      },
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-495-    });
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-496-
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-497-    if (!website || website.isDeleted) {
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts:498:      throw new NotFoundException('Website not found');
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-499-    }
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-500-
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-501-    if (website.verificationStatus !== 'VERIFIED') {
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-502-      throw new BadRequestException(
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-503-        'Website is not verified yet or already requires verification',
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-504-      );
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-505-    }
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-506-
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-507-    const updatedWebsite = await this.prisma.website.update({
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-508-      where: { id: websiteId },
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-509-      data: {
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-510-        verificationStatus: 'PENDING',
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-511-        verifiedAt: null,
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-512-        verifiedMethod: null,
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-513-        latestVerificationId: null,
+--
+src/modules/website/website-verification/website-verification-meta.service.ts-1-import {
+src/modules/website/website-verification/website-verification-meta.service.ts-2-  BadRequestException,
+src/modules/website/website-verification/website-verification-meta.service.ts-3-  Injectable,
+src/modules/website/website-verification/website-verification-meta.service.ts:4:  NotFoundException,
+src/modules/website/website-verification/website-verification-meta.service.ts-5-  Logger,
+src/modules/website/website-verification/website-verification-meta.service.ts-6-} from '@nestjs/common';
+src/modules/website/website-verification/website-verification-meta.service.ts-7-import { PrismaService } from 'src/prisma/prisma.service';
+src/modules/website/website-verification/website-verification-meta.service.ts-8-import axios from 'axios';
+src/modules/website/website-verification/website-verification-meta.service.ts-9-import * as cheerio from 'cheerio';
+src/modules/website/website-verification/website-verification-meta.service.ts-10-import { sendResponse } from 'src/utils/sendResponse';
+src/modules/website/website-verification/website-verification-meta.service.ts-11-import { MailService } from 'src/common/utils/mail/mail.service';
+src/modules/website/website-verification/website-verification-meta.service.ts-12-import { ReferrerService } from 'src/modules/credit/referrer/referrer.service';
+src/modules/website/website-verification/website-verification-meta.service.ts-13-
+src/modules/website/website-verification/website-verification-meta.service.ts-14-interface MetaConfig {
+src/modules/website/website-verification/website-verification-meta.service.ts-15-  metaName: string;
+src/modules/website/website-verification/website-verification-meta.service.ts-16-  verificationToken: string;
+src/modules/website/website-verification/website-verification-meta.service.ts-17-}
+src/modules/website/website-verification/website-verification-meta.service.ts-18-
+src/modules/website/website-verification/website-verification-meta.service.ts-19-interface FetchResult {
+--
+src/modules/website/website-verification/website-verification-meta.service.ts-133-        id: true,
+src/modules/website/website-verification/website-verification-meta.service.ts-134-        name: true,
+src/modules/website/website-verification/website-verification-meta.service.ts-135-        isDeleted: true,
+src/modules/website/website-verification/website-verification-meta.service.ts-136-        websiteUrl: true,
+src/modules/website/website-verification/website-verification-meta.service.ts-137-        verificationStatus: true,
+src/modules/website/website-verification/website-verification-meta.service.ts-138-        author: {
+src/modules/website/website-verification/website-verification-meta.service.ts-139-          select: {
+src/modules/website/website-verification/website-verification-meta.service.ts-140-            email: true,
+src/modules/website/website-verification/website-verification-meta.service.ts-141-            name: true,
+src/modules/website/website-verification/website-verification-meta.service.ts-142-          },
+src/modules/website/website-verification/website-verification-meta.service.ts-143-        },
+src/modules/website/website-verification/website-verification-meta.service.ts-144-      },
+src/modules/website/website-verification/website-verification-meta.service.ts-145-    });
+src/modules/website/website-verification/website-verification-meta.service.ts-146-
+src/modules/website/website-verification/website-verification-meta.service.ts-147-    if (!website || website.isDeleted) {
+src/modules/website/website-verification/website-verification-meta.service.ts:148:      throw new NotFoundException('Website not found');
+src/modules/website/website-verification/website-verification-meta.service.ts-149-    }
+src/modules/website/website-verification/website-verification-meta.service.ts-150-
+src/modules/website/website-verification/website-verification-meta.service.ts-151-    return website;
+src/modules/website/website-verification/website-verification-meta.service.ts-152-  }
+src/modules/website/website-verification/website-verification-meta.service.ts-153-
+src/modules/website/website-verification/website-verification-meta.service.ts-154-  private async sendVerificationResultEmail(
+src/modules/website/website-verification/website-verification-meta.service.ts-155-    website: {
+src/modules/website/website-verification/website-verification-meta.service.ts-156-      name: string;
+src/modules/website/website-verification/website-verification-meta.service.ts-157-      websiteUrl: string;
+src/modules/website/website-verification/website-verification-meta.service.ts-158-      author: {
+src/modules/website/website-verification/website-verification-meta.service.ts-159-        email: string;
+src/modules/website/website-verification/website-verification-meta.service.ts-160-        name: string;
+src/modules/website/website-verification/website-verification-meta.service.ts-161-      };
+src/modules/website/website-verification/website-verification-meta.service.ts-162-    },
+src/modules/website/website-verification/website-verification-meta.service.ts-163-    isValid: boolean,
+--
+src/modules/website/website-verification/website-verification-meta.service.ts-204-        'A verification request is already pending',
+src/modules/website/website-verification/website-verification-meta.service.ts-205-      );
+src/modules/website/website-verification/website-verification-meta.service.ts-206-    }
+src/modules/website/website-verification/website-verification-meta.service.ts-207-  }
+src/modules/website/website-verification/website-verification-meta.service.ts-208-
+src/modules/website/website-verification/website-verification-meta.service.ts-209-  private async getMetaConfigOrThrow(): Promise<MetaConfig> {
+src/modules/website/website-verification/website-verification-meta.service.ts-210-    const config = await this.prisma.websiteVerificationConfig.findUnique({
+src/modules/website/website-verification/website-verification-meta.service.ts-211-      where: { id: this.VERIFICATION_CONFIG_ID },
+src/modules/website/website-verification/website-verification-meta.service.ts-212-      select: {
+src/modules/website/website-verification/website-verification-meta.service.ts-213-        metaName: true,
+src/modules/website/website-verification/website-verification-meta.service.ts-214-        verificationToken: true,
+src/modules/website/website-verification/website-verification-meta.service.ts-215-      },
+src/modules/website/website-verification/website-verification-meta.service.ts-216-    });
+src/modules/website/website-verification/website-verification-meta.service.ts-217-
+src/modules/website/website-verification/website-verification-meta.service.ts-218-    if (!config) {
+src/modules/website/website-verification/website-verification-meta.service.ts:219:      throw new NotFoundException('Meta verification config not found');
+src/modules/website/website-verification/website-verification-meta.service.ts-220-    }
+src/modules/website/website-verification/website-verification-meta.service.ts-221-
+src/modules/website/website-verification/website-verification-meta.service.ts-222-    return config;
+src/modules/website/website-verification/website-verification-meta.service.ts-223-  }
+src/modules/website/website-verification/website-verification-meta.service.ts-224-
+src/modules/website/website-verification/website-verification-meta.service.ts-225-  private buildCandidateUrls(domain: string): string[] {
+src/modules/website/website-verification/website-verification-meta.service.ts-226-    if (/^https?:\/\//i.test(domain)) {
+src/modules/website/website-verification/website-verification-meta.service.ts-227-      return [domain];
+src/modules/website/website-verification/website-verification-meta.service.ts-228-    }
+src/modules/website/website-verification/website-verification-meta.service.ts-229-
+src/modules/website/website-verification/website-verification-meta.service.ts-230-    return [`https://${domain}`, `http://${domain}`];
+src/modules/website/website-verification/website-verification-meta.service.ts-231-  }
+src/modules/website/website-verification/website-verification-meta.service.ts-232-
+src/modules/website/website-verification/website-verification-meta.service.ts-233-  private async fetchWebsiteHtml(domain: string): Promise<FetchResult> {
+src/modules/website/website-verification/website-verification-meta.service.ts-234-    const urls = this.buildCandidateUrls(domain);
+--
+src/modules/website/website-verification/website-verification-meta.service.ts-305-      verifiedDomain,
+src/modules/website/website-verification/website-verification-meta.service.ts-306-      isValid,
+src/modules/website/website-verification/website-verification-meta.service.ts-307-    };
+src/modules/website/website-verification/website-verification-meta.service.ts-308-
+src/modules/website/website-verification/website-verification-meta.service.ts-309-    await this.prisma.$transaction(async (tx) => {
+src/modules/website/website-verification/website-verification-meta.service.ts-310-      //// ---code added by imran----- /////
+src/modules/website/website-verification/website-verification-meta.service.ts-311-      const website = await tx.website.findUnique({
+src/modules/website/website-verification/website-verification-meta.service.ts-312-        where: { id: websiteId },
+src/modules/website/website-verification/website-verification-meta.service.ts-313-        select: {
+src/modules/website/website-verification/website-verification-meta.service.ts-314-          id: true,
+src/modules/website/website-verification/website-verification-meta.service.ts-315-          authorId: true,
+src/modules/website/website-verification/website-verification-meta.service.ts-316-        },
+src/modules/website/website-verification/website-verification-meta.service.ts-317-      });
+src/modules/website/website-verification/website-verification-meta.service.ts-318-
+src/modules/website/website-verification/website-verification-meta.service.ts-319-      if (!website) {
+src/modules/website/website-verification/website-verification-meta.service.ts:320:        throw new Error('Website not found');
+src/modules/website/website-verification/website-verification-meta.service.ts-321-      }
+src/modules/website/website-verification/website-verification-meta.service.ts-322-      ///////////---------finish----------//////////
+src/modules/website/website-verification/website-verification-meta.service.ts-323-      await tx.websiteVerification.update({
+src/modules/website/website-verification/website-verification-meta.service.ts-324-        where: { id: verificationId },
+src/modules/website/website-verification/website-verification-meta.service.ts-325-        data: {
+src/modules/website/website-verification/website-verification-meta.service.ts-326-          status: isValid ? 'VERIFIED' : 'VERIFICATION_FAILED',
+src/modules/website/website-verification/website-verification-meta.service.ts-327-          verifiedAt: isValid ? new Date() : null,
+src/modules/website/website-verification/website-verification-meta.service.ts-328-          verifiedDomain: verifiedDomain ?? null,
+src/modules/website/website-verification/website-verification-meta.service.ts-329-          rejectReason: isValid ? null : 'Meta tag not found or invalid',
+src/modules/website/website-verification/website-verification-meta.service.ts-330-          errorMessage: errorMessage ?? null,
+src/modules/website/website-verification/website-verification-meta.service.ts-331-          responseData: JSON.stringify(responseData),
+src/modules/website/website-verification/website-verification-meta.service.ts-332-        },
+src/modules/website/website-verification/website-verification-meta.service.ts-333-      });
+src/modules/website/website-verification/website-verification-meta.service.ts-334-
+src/modules/website/website-verification/website-verification-meta.service.ts-335-      if (isValid) {
+--
+src/modules/website/website-verification/website-verification-dns.service.ts-1-import {
+src/modules/website/website-verification/website-verification-dns.service.ts-2-  BadRequestException,
+src/modules/website/website-verification/website-verification-dns.service.ts-3-  Injectable,
+src/modules/website/website-verification/website-verification-dns.service.ts:4:  NotFoundException,
+src/modules/website/website-verification/website-verification-dns.service.ts-5-  Logger,
+src/modules/website/website-verification/website-verification-dns.service.ts-6-} from '@nestjs/common';
+src/modules/website/website-verification/website-verification-dns.service.ts-7-import { resolveTxt } from 'node:dns/promises';
+src/modules/website/website-verification/website-verification-dns.service.ts-8-import { PrismaService } from 'src/prisma/prisma.service';
+src/modules/website/website-verification/website-verification-dns.service.ts-9-import { sendResponse } from 'src/utils/sendResponse';
+src/modules/website/website-verification/website-verification-dns.service.ts-10-import { MailService } from 'src/common/utils/mail/mail.service';
+src/modules/website/website-verification/website-verification-dns.service.ts-11-import { ReferrerService } from 'src/modules/credit/referrer/referrer.service';
+src/modules/website/website-verification/website-verification-dns.service.ts-12-
+src/modules/website/website-verification/website-verification-dns.service.ts-13-interface DnsConfig {
+src/modules/website/website-verification/website-verification-dns.service.ts-14-  metaName: string;
+src/modules/website/website-verification/website-verification-dns.service.ts-15-  verificationToken: string;
+src/modules/website/website-verification/website-verification-dns.service.ts-16-}
+src/modules/website/website-verification/website-verification-dns.service.ts-17-
+src/modules/website/website-verification/website-verification-dns.service.ts-18-interface DnsVerificationResponseData {
+src/modules/website/website-verification/website-verification-dns.service.ts-19-  checkedAt: string;
+--
+src/modules/website/website-verification/website-verification-dns.service.ts-140-        id: true,
+src/modules/website/website-verification/website-verification-dns.service.ts-141-        name: true,
+src/modules/website/website-verification/website-verification-dns.service.ts-142-        isDeleted: true,
+src/modules/website/website-verification/website-verification-dns.service.ts-143-        websiteUrl: true,
+src/modules/website/website-verification/website-verification-dns.service.ts-144-        verificationStatus: true,
+src/modules/website/website-verification/website-verification-dns.service.ts-145-        author: {
+src/modules/website/website-verification/website-verification-dns.service.ts-146-          select: {
+src/modules/website/website-verification/website-verification-dns.service.ts-147-            email: true,
+src/modules/website/website-verification/website-verification-dns.service.ts-148-            name: true,
+src/modules/website/website-verification/website-verification-dns.service.ts-149-          },
+src/modules/website/website-verification/website-verification-dns.service.ts-150-        },
+src/modules/website/website-verification/website-verification-dns.service.ts-151-      },
+src/modules/website/website-verification/website-verification-dns.service.ts-152-    });
+src/modules/website/website-verification/website-verification-dns.service.ts-153-
+src/modules/website/website-verification/website-verification-dns.service.ts-154-    if (!website || website.isDeleted) {
+src/modules/website/website-verification/website-verification-dns.service.ts:155:      throw new NotFoundException('Website not found');
+src/modules/website/website-verification/website-verification-dns.service.ts-156-    }
+src/modules/website/website-verification/website-verification-dns.service.ts-157-
+src/modules/website/website-verification/website-verification-dns.service.ts-158-    return website;
+src/modules/website/website-verification/website-verification-dns.service.ts-159-  }
+src/modules/website/website-verification/website-verification-dns.service.ts-160-
+src/modules/website/website-verification/website-verification-dns.service.ts-161-  private async sendVerificationResultEmail(
+src/modules/website/website-verification/website-verification-dns.service.ts-162-    website: {
+src/modules/website/website-verification/website-verification-dns.service.ts-163-      name: string;
+src/modules/website/website-verification/website-verification-dns.service.ts-164-      websiteUrl: string;
+src/modules/website/website-verification/website-verification-dns.service.ts-165-      author: {
+src/modules/website/website-verification/website-verification-dns.service.ts-166-        email: string;
+src/modules/website/website-verification/website-verification-dns.service.ts-167-        name: string;
+src/modules/website/website-verification/website-verification-dns.service.ts-168-      };
+src/modules/website/website-verification/website-verification-dns.service.ts-169-    },
+src/modules/website/website-verification/website-verification-dns.service.ts-170-    isValid: boolean,
+--
+src/modules/website/website-verification/website-verification-dns.service.ts-193-        `Failed to send DNS verification ${isValid ? 'approved' : 'rejected'} email to ${website.author.email}: ${errorMessage}`,
+src/modules/website/website-verification/website-verification-dns.service.ts-194-      );
+src/modules/website/website-verification/website-verification-dns.service.ts-195-    }
+src/modules/website/website-verification/website-verification-dns.service.ts-196-  }
+src/modules/website/website-verification/website-verification-dns.service.ts-197-
+src/modules/website/website-verification/website-verification-dns.service.ts-198-  private async getDnsConfigOrThrow(): Promise<DnsConfig> {
+src/modules/website/website-verification/website-verification-dns.service.ts-199-    const config = await this.prisma.websiteVerificationConfig.findUnique({
+src/modules/website/website-verification/website-verification-dns.service.ts-200-      where: { id: WEBSITE_VERIFICATION_CONFIG_ID },
+src/modules/website/website-verification/website-verification-dns.service.ts-201-      select: {
+src/modules/website/website-verification/website-verification-dns.service.ts-202-        metaName: true,
+src/modules/website/website-verification/website-verification-dns.service.ts-203-        verificationToken: true,
+src/modules/website/website-verification/website-verification-dns.service.ts-204-      },
+src/modules/website/website-verification/website-verification-dns.service.ts-205-    });
+src/modules/website/website-verification/website-verification-dns.service.ts-206-
+src/modules/website/website-verification/website-verification-dns.service.ts-207-    if (!config) {
+src/modules/website/website-verification/website-verification-dns.service.ts:208:      throw new NotFoundException('DNS configuration not found');
+src/modules/website/website-verification/website-verification-dns.service.ts-209-    }
+src/modules/website/website-verification/website-verification-dns.service.ts-210-
+src/modules/website/website-verification/website-verification-dns.service.ts-211-    return config;
+src/modules/website/website-verification/website-verification-dns.service.ts-212-  }
+src/modules/website/website-verification/website-verification-dns.service.ts-213-
+src/modules/website/website-verification/website-verification-dns.service.ts-214-  private extractDomain(url: string): string {
+src/modules/website/website-verification/website-verification-dns.service.ts-215-    try {
+src/modules/website/website-verification/website-verification-dns.service.ts-216-      const normalized = /^https?:\/\//i.test(url) ? url : `https://${url}`;
+src/modules/website/website-verification/website-verification-dns.service.ts-217-
+src/modules/website/website-verification/website-verification-dns.service.ts-218-      return new URL(normalized).hostname.toLowerCase();
+src/modules/website/website-verification/website-verification-dns.service.ts-219-    } catch {
+src/modules/website/website-verification/website-verification-dns.service.ts-220-      throw new BadRequestException('Invalid website URL');
+src/modules/website/website-verification/website-verification-dns.service.ts-221-    }
+src/modules/website/website-verification/website-verification-dns.service.ts-222-  }
+src/modules/website/website-verification/website-verification-dns.service.ts-223-
+--
+src/modules/website/website-verification/website-verification-dns.service.ts-275-      actual: records ?? [],
+src/modules/website/website-verification/website-verification-dns.service.ts-276-      isValid,
+src/modules/website/website-verification/website-verification-dns.service.ts-277-    };
+src/modules/website/website-verification/website-verification-dns.service.ts-278-
+src/modules/website/website-verification/website-verification-dns.service.ts-279-    await this.prisma.$transaction(async (tx) => {
+src/modules/website/website-verification/website-verification-dns.service.ts-280-      //////added by imran /////
+src/modules/website/website-verification/website-verification-dns.service.ts-281-      const website = await tx.website.findUnique({
+src/modules/website/website-verification/website-verification-dns.service.ts-282-        where: { id: websiteId },
+src/modules/website/website-verification/website-verification-dns.service.ts-283-        select: {
+src/modules/website/website-verification/website-verification-dns.service.ts-284-          id: true,
+src/modules/website/website-verification/website-verification-dns.service.ts-285-          authorId: true,
+src/modules/website/website-verification/website-verification-dns.service.ts-286-        },
+src/modules/website/website-verification/website-verification-dns.service.ts-287-      });
+src/modules/website/website-verification/website-verification-dns.service.ts-288-
+src/modules/website/website-verification/website-verification-dns.service.ts-289-      if (!website) {
+src/modules/website/website-verification/website-verification-dns.service.ts:290:        throw new Error('Website not found');
+src/modules/website/website-verification/website-verification-dns.service.ts-291-      }
+src/modules/website/website-verification/website-verification-dns.service.ts-292-      ///////////finish////////
+src/modules/website/website-verification/website-verification-dns.service.ts-293-      await tx.websiteVerification.update({
+src/modules/website/website-verification/website-verification-dns.service.ts-294-        where: { id: verificationId },
+src/modules/website/website-verification/website-verification-dns.service.ts-295-        data: {
+src/modules/website/website-verification/website-verification-dns.service.ts-296-          status: isValid ? 'VERIFIED' : 'VERIFICATION_FAILED',
+src/modules/website/website-verification/website-verification-dns.service.ts-297-          verifiedAt: isValid ? new Date() : null,
+src/modules/website/website-verification/website-verification-dns.service.ts-298-          rejectReason: isValid ? null : 'DNS TXT record not found or invalid',
+src/modules/website/website-verification/website-verification-dns.service.ts-299-          errorMessage: errorMessage ?? null,
+src/modules/website/website-verification/website-verification-dns.service.ts-300-          responseData: JSON.stringify(responseData),
+src/modules/website/website-verification/website-verification-dns.service.ts-301-        },
+src/modules/website/website-verification/website-verification-dns.service.ts-302-      });
+src/modules/website/website-verification/website-verification-dns.service.ts-303-
+src/modules/website/website-verification/website-verification-dns.service.ts-304-      if (isValid) {
+src/modules/website/website-verification/website-verification-dns.service.ts-305-        await tx.website.update({
+--
+src/modules/website/website-verification/website-verification.service.ts-1-import {
+src/modules/website/website-verification/website-verification.service.ts-2-  BadRequestException,
+src/modules/website/website-verification/website-verification.service.ts-3-  Injectable,
+src/modules/website/website-verification/website-verification.service.ts:4:  NotFoundException,
+src/modules/website/website-verification/website-verification.service.ts-5-} from '@nestjs/common';
+src/modules/website/website-verification/website-verification.service.ts-6-import { PrismaService } from 'src/prisma/prisma.service';
+src/modules/website/website-verification/website-verification.service.ts-7-import { VerifyWebsiteByScreenshotDto } from './dto/website-verification.dto';
+src/modules/website/website-verification/website-verification.service.ts-8-import { sendResponse } from 'src/utils/sendResponse';
+src/modules/website/website-verification/website-verification.service.ts-9-import { ApiTags } from '@nestjs/swagger';
+src/modules/website/website-verification/website-verification.service.ts-10-import {
+src/modules/website/website-verification/website-verification.service.ts-11-  Prisma,
+src/modules/website/website-verification/website-verification.service.ts-12-  WebsiteVerificationStatus,
+src/modules/website/website-verification/website-verification.service.ts-13-  WebsiteVerificationType,
+src/modules/website/website-verification/website-verification.service.ts-14-} from '@prisma/client';
+src/modules/website/website-verification/website-verification.service.ts-15-import { AwsS3Service } from 'src/common/upload-file/aws-s3.service';
+src/modules/website/website-verification/website-verification.service.ts-16-
+src/modules/website/website-verification/website-verification.service.ts-17-const WEBSITE_VERIFICATION_CONFIG_ID = 'WEBSITE_VERIFICATION_CONFIG';
+src/modules/website/website-verification/website-verification.service.ts-18-
+src/modules/website/website-verification/website-verification.service.ts-19-@ApiTags('Website Verification')
+--
+src/modules/website/website-verification/website-verification.service.ts-37-      throw new BadRequestException('Invalid screenshot image key');
+src/modules/website/website-verification/website-verification.service.ts-38-    }
+src/modules/website/website-verification/website-verification.service.ts-39-
+src/modules/website/website-verification/website-verification.service.ts-40-    return await this.prisma.$transaction(async (tx) => {
+src/modules/website/website-verification/website-verification.service.ts-41-      const website = await tx.website.findUnique({
+src/modules/website/website-verification/website-verification.service.ts-42-        where: { id: payload.websiteId },
+src/modules/website/website-verification/website-verification.service.ts-43-        select: {
+src/modules/website/website-verification/website-verification.service.ts-44-          id: true,
+src/modules/website/website-verification/website-verification.service.ts-45-          authorId: true,
+src/modules/website/website-verification/website-verification.service.ts-46-          verificationStatus: true,
+src/modules/website/website-verification/website-verification.service.ts-47-          isDeleted: true,
+src/modules/website/website-verification/website-verification.service.ts-48-        },
+src/modules/website/website-verification/website-verification.service.ts-49-      });
+src/modules/website/website-verification/website-verification.service.ts-50-
+src/modules/website/website-verification/website-verification.service.ts-51-      if (!website || website.isDeleted) {
+src/modules/website/website-verification/website-verification.service.ts:52:        throw new BadRequestException('Website not found');
+src/modules/website/website-verification/website-verification.service.ts-53-      }
+src/modules/website/website-verification/website-verification.service.ts-54-
+src/modules/website/website-verification/website-verification.service.ts:55:      if (website.authorId !== userId) {
+src/modules/website/website-verification/website-verification.service.ts-56-        throw new BadRequestException('Unauthorized');
+src/modules/website/website-verification/website-verification.service.ts-57-      }
+src/modules/website/website-verification/website-verification.service.ts-58-
+src/modules/website/website-verification/website-verification.service.ts-59-      if (website.verificationStatus === 'VERIFIED') {
+src/modules/website/website-verification/website-verification.service.ts-60-        throw new BadRequestException('Website already verified');
+src/modules/website/website-verification/website-verification.service.ts-61-      }
+src/modules/website/website-verification/website-verification.service.ts-62-
+src/modules/website/website-verification/website-verification.service.ts-63-      // ⚡ DB enforces uniqueness now → no race condition possible
+src/modules/website/website-verification/website-verification.service.ts-64-      const verification = await tx.websiteVerification.create({
+src/modules/website/website-verification/website-verification.service.ts-65-        data: {
+src/modules/website/website-verification/website-verification.service.ts-66-          websiteId: website.id,
+src/modules/website/website-verification/website-verification.service.ts-67-          type: 'SCREENSHOT_URL',
+src/modules/website/website-verification/website-verification.service.ts-68-          status: 'REQUESTED_FOR_MANUAL_REVIEW',
+src/modules/website/website-verification/website-verification.service.ts-69-          screenshotImageKey,
+src/modules/website/website-verification/website-verification.service.ts-70-          requestedByUserId: userId,
+--
+src/modules/website/website-verification/website-verification.service.ts-104-        website: {
+src/modules/website/website-verification/website-verification.service.ts-105-          select: {
+src/modules/website/website-verification/website-verification.service.ts-106-            id: true,
+src/modules/website/website-verification/website-verification.service.ts-107-            name: true,
+src/modules/website/website-verification/website-verification.service.ts-108-            logoKey: true,
+src/modules/website/website-verification/website-verification.service.ts-109-            websiteUrl: true,
+src/modules/website/website-verification/website-verification.service.ts-110-            verificationStatus: true,
+src/modules/website/website-verification/website-verification.service.ts-111-            verifiedAt: true,
+src/modules/website/website-verification/website-verification.service.ts-112-            verifiedMethod: true,
+src/modules/website/website-verification/website-verification.service.ts-113-          },
+src/modules/website/website-verification/website-verification.service.ts-114-        },
+src/modules/website/website-verification/website-verification.service.ts-115-      },
+src/modules/website/website-verification/website-verification.service.ts-116-    });
+src/modules/website/website-verification/website-verification.service.ts-117-
+src/modules/website/website-verification/website-verification.service.ts-118-    if (!verification) {
+src/modules/website/website-verification/website-verification.service.ts:119:      throw new NotFoundException('Verification not found');
+src/modules/website/website-verification/website-verification.service.ts-120-    }
+src/modules/website/website-verification/website-verification.service.ts-121-
+src/modules/website/website-verification/website-verification.service.ts-122-    const [screenshotUrl, logoUrl] = await Promise.all([
+src/modules/website/website-verification/website-verification.service.ts-123-      verification.screenshotImageKey
+src/modules/website/website-verification/website-verification.service.ts-124-        ? this.s3
+src/modules/website/website-verification/website-verification.service.ts-125-            .getDownloadUrl(verification.screenshotImageKey)
+src/modules/website/website-verification/website-verification.service.ts-126-            .then((r) => r.downloadUrl)
+src/modules/website/website-verification/website-verification.service.ts-127-        : null,
+src/modules/website/website-verification/website-verification.service.ts-128-
+src/modules/website/website-verification/website-verification.service.ts-129-      verification.website.logoKey
+src/modules/website/website-verification/website-verification.service.ts-130-        ? this.s3
+src/modules/website/website-verification/website-verification.service.ts-131-            .getDownloadUrl(verification.website.logoKey)
+src/modules/website/website-verification/website-verification.service.ts-132-            .then((r) => r.downloadUrl)
+src/modules/website/website-verification/website-verification.service.ts-133-        : null,
+src/modules/website/website-verification/website-verification.service.ts-134-    ]);
+--
+src/modules/website/website-verification/website-verification.service.ts-277-        filteredCount,
+src/modules/website/website-verification/website-verification.service.ts-278-        totalCount,
+src/modules/website/website-verification/website-verification.service.ts-279-        totalPages: Math.ceil(filteredCount / limit),
+src/modules/website/website-verification/website-verification.service.ts-280-        hasNextPage: page * limit < filteredCount,
+src/modules/website/website-verification/website-verification.service.ts-281-        hasPreviousPage: page > 1,
+src/modules/website/website-verification/website-verification.service.ts-282-      },
+src/modules/website/website-verification/website-verification.service.ts-283-    });
+src/modules/website/website-verification/website-verification.service.ts-284-  }
+src/modules/website/website-verification/website-verification.service.ts-285-
+src/modules/website/website-verification/website-verification.service.ts-286-  async getMetaTags() {
+src/modules/website/website-verification/website-verification.service.ts-287-    const data = await this.prisma.websiteVerificationConfig.findUnique({
+src/modules/website/website-verification/website-verification.service.ts-288-      where: { id: WEBSITE_VERIFICATION_CONFIG_ID },
+src/modules/website/website-verification/website-verification.service.ts-289-    });
+src/modules/website/website-verification/website-verification.service.ts-290-
+src/modules/website/website-verification/website-verification.service.ts-291-    if (!data) {
+src/modules/website/website-verification/website-verification.service.ts:292:      throw new NotFoundException('Meta tag not found');
+src/modules/website/website-verification/website-verification.service.ts-293-    }
+src/modules/website/website-verification/website-verification.service.ts-294-
+src/modules/website/website-verification/website-verification.service.ts-295-    const result = {
+src/modules/website/website-verification/website-verification.service.ts-296-      metaTag: `<meta name="${data.metaName}" content="${data.verificationToken}" />`,
+src/modules/website/website-verification/website-verification.service.ts-297-      dnsTxt: `${data.metaName}=${data.verificationToken}`,
+src/modules/website/website-verification/website-verification.service.ts-298-    };
+src/modules/website/website-verification/website-verification.service.ts-299-
+src/modules/website/website-verification/website-verification.service.ts-300-    return sendResponse('Meta tags fetched successfully', result);
+src/modules/website/website-verification/website-verification.service.ts-301-  }
+src/modules/website/website-verification/website-verification.service.ts-302-
+src/modules/website/website-verification/website-verification.service.ts-303-  private extractMetaTagValue(
+src/modules/website/website-verification/website-verification.service.ts-304-    type: 'HTML' | 'DNS',
+src/modules/website/website-verification/website-verification.service.ts-305-    value: string,
+src/modules/website/website-verification/website-verification.service.ts-306-  ): {
+src/modules/website/website-verification/website-verification.service.ts-307-    metaName: string;
+--
+src/modules/website/website-verification/website-verification.service.ts-338-  }
+src/modules/website/website-verification/website-verification.service.ts-339-
+src/modules/website/website-verification/website-verification.service.ts-340-  async requestManualReview(userId: string, websiteId: string) {
+src/modules/website/website-verification/website-verification.service.ts-341-    return await this.prisma.$transaction(async (tx) => {
+src/modules/website/website-verification/website-verification.service.ts-342-      const website = await tx.website.findUnique({
+src/modules/website/website-verification/website-verification.service.ts-343-        where: { id: websiteId },
+src/modules/website/website-verification/website-verification.service.ts-344-        select: {
+src/modules/website/website-verification/website-verification.service.ts-345-          id: true,
+src/modules/website/website-verification/website-verification.service.ts-346-          authorId: true,
+src/modules/website/website-verification/website-verification.service.ts-347-          isDeleted: true,
+src/modules/website/website-verification/website-verification.service.ts-348-          verificationStatus: true,
+src/modules/website/website-verification/website-verification.service.ts-349-        },
+src/modules/website/website-verification/website-verification.service.ts-350-      });
+src/modules/website/website-verification/website-verification.service.ts-351-
+src/modules/website/website-verification/website-verification.service.ts-352-      if (!website || website.isDeleted) {
+src/modules/website/website-verification/website-verification.service.ts:353:        throw new BadRequestException('Website not found');
+src/modules/website/website-verification/website-verification.service.ts-354-      }
+src/modules/website/website-verification/website-verification.service.ts-355-
+src/modules/website/website-verification/website-verification.service.ts:356:      if (website.authorId !== userId) {
+src/modules/website/website-verification/website-verification.service.ts-357-        throw new BadRequestException('Unauthorized');
+src/modules/website/website-verification/website-verification.service.ts-358-      }
+src/modules/website/website-verification/website-verification.service.ts-359-
+src/modules/website/website-verification/website-verification.service.ts-360-      if (website.verificationStatus === 'VERIFIED') {
+src/modules/website/website-verification/website-verification.service.ts-361-        throw new BadRequestException('Website already verified');
+src/modules/website/website-verification/website-verification.service.ts-362-      }
+src/modules/website/website-verification/website-verification.service.ts-363-
+src/modules/website/website-verification/website-verification.service.ts-364-      if (website.verificationStatus !== 'VERIFICATION_FAILED') {
+src/modules/website/website-verification/website-verification.service.ts-365-        throw new BadRequestException(
+src/modules/website/website-verification/website-verification.service.ts-366-          'Manual review can only be requested after failed verification',
+src/modules/website/website-verification/website-verification.service.ts-367-        );
+src/modules/website/website-verification/website-verification.service.ts-368-      }
+src/modules/website/website-verification/website-verification.service.ts-369-
+src/modules/website/website-verification/website-verification.service.ts-370-      const existingPendingReview = await tx.websiteVerification.findFirst({
+src/modules/website/website-verification/website-verification.service.ts-371-        where: {
+RG_EXIT_CODE=0
+
+=== CURRENT WORKING TREE ===
+ M src/modules/task/marketplace-engine/marketplace-engine.module.ts
+ M tsconfig.build.json
+ M tsconfig.json
+?? docker-compose.dev.yml
+?? docs/marketplace-testing.zip
+?? marketplace-admin-auth-inspection.txt
+?? marketplace-admin-create-user-inspection.txt
+?? marketplace-auth-contract-exact.txt
+?? marketplace-auth-login-inspection.txt
+?? marketplace-backend-evidence.zip
+?? marketplace-credit-inspection.txt
+?? marketplace-google-fixed-user-policy-inspection.txt
+?? marketplace-logout-inspection.txt
+?? marketplace-playwright-exit-inspection.txt
+?? marketplace-public-registration-contract.txt
+?? marketplace-registration-mail-safety-inspection.txt
+?? marketplace-tc-wf-005-artifact-inspection.txt
+?? marketplace-tc-wf-006-inspection.txt
+?? marketplace-tc-wf-007-inspection.txt
+?? marketplace-tc-wf-007-test-insertion-inspection.txt
+?? marketplace-tc-wf-008-inspection.txt
+?? marketplace-tc-wf-008-taxonomy-inspection.txt
+?? marketplace-tc-wf-009-inspection.txt
+?? marketplace-tc-wf-009-update-flow-inspection.txt

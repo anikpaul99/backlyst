@@ -1,0 +1,180 @@
+﻿Backlyst Referral Policy – Hybrid Model 
+1. Purpose
+The referral system is designed to:
+* Drive real contribution
+* Encourage subscription without forcing it
+* Prevent abuse and credit farming
+* Align with Backlyst’s visibility-first, provider-protected marketplace
+Referral rewards are earned in stages, not granted upfront.
+
+
+________________
+
+
+2. Core Principles (Non-Negotiable)
+1. No referral rewards are granted on signup alone
+2. No full referral reward is granted without:
+   * Website verification
+   * At least one accepted backlink
+3. The final referral reward is unlocked only after subscription
+4. Referral credits:
+   * Have no cash value
+   * Are non-transferable
+   * Count toward tier credit limits
+5. Admin can throttle, revoke, or disable referrals at any time
+6. All referral actions must be logged and auditable
+7. ________________
+
+
+3. Referral Reward Structure (Hybrid Unlock)
+Total Possible Reward (Per Referral)
+* 5 task credits
+* 1 visibility credit
+This total is split into two unlock stages.
+
+
+________________
+
+
+4. Referred User (New Joiner)
+Stage
+	Condition
+	Reward
+	Stage 0
+	Signs up via referral link
+	No reward
+	Stage 1
+	Website verified
+	+1 task credit
+	Stage 2
+	First backlink accepted & verified
+	+2 task credits
+	Stage 3
+	Subscribes to any paid tier
+	+3 task credits + 1 visibility credit
+	Notes:
+* Rewards are issued once per referred user
+* Visibility credit follows standard rules (7 days, visibility-only)
+* Credits are applied to the website wallet, not the user account
+________________
+
+
+5. Referrer (Existing User)
+Stage
+	Condition
+	Reward
+	Stage 1
+	Referred user verifies website
+	+1 task credit
+	Stage 2
+	Referred user’s first backlink accepted
+	+2 task credits
+	Stage 3
+	Referred user subscribes
+	+3 task credits + 1 visibility credit
+	Notes:
+* Referrer only receives rewards if the referred user completes each stage
+* No subscription by referee → final reward is not unlocked
+________________
+
+
+6. Limits & Safeguards
+Hard Limits
+Rule
+	Value
+	Max referrals per user                     
+Max rewarded referrals per user
+	Unlimited
+10 (lifetime)
+	Max referral rewards per month
+	3
+	Referral credits transferable
+	❌ No
+	Referral credits convertible to cash
+	❌ No
+	Visibility credits stackable
+	✅ Yes (within tier limits)
+	
+
+	
+
+	________________
+
+
+7. Abuse Detection (Automatic Flags)
+The system must flag accounts for admin review if any of the following occur:
+* Multiple referrals from the same IP range
+* Circular referrals between the same users
+* Backlinks exchanged only between referral pairs
+* High referral volume with low task completion
+* Multiple accounts controlling the same website
+Flagging triggers review only, not automatic punishment.
+
+
+________________
+
+
+8. Admin Controls (Mandatory)
+Admin panel must include Referral Management with the ability to:
+View
+* Referrer → referee relationships
+* Verification status
+* Backlink acceptance timestamps
+* Rewards unlocked per stage
+* Credit issuance history
+* Visibility credit usage
+Act
+Admin must be able to:
+* Disable referrals globally
+* Disable referrals per user
+* Adjust referral reward values
+* Revoke referral task credits
+* Revoke referral visibility credits
+* Freeze referral rewards pending investigation
+All admin actions must:
+* Require a reason code
+* Be logged in immutable audit logs
+* Record before/after credit states
+* ________________
+
+
+9. Credit Issuance Rules (Implementation)
+1. Rewards unlock strictly in stage order
+2. Stage 3 rewards require an active paid subscription
+3. Referral rewards are one-time per referred user
+4. Referral credits respect tier credit caps
+5. If a cap is exceeded:
+   * Excess credits are not issued
+   * User is notified with explanation
+
+
+________________
+
+
+10. System Configuration (Admin Settings)
+The following must be configurable without code changes:
+* Referral reward amounts
+* Monthly referral caps
+* Lifetime referral caps
+* Enable / disable referral system
+* Temporary referral boosts (time-limited)
+
+
+________________
+
+
+11. Compliance Notes
+* Referral credits are not stored value
+* Referral credits cannot be exchanged for money
+* Full audit trail required for:
+   * Reward issuance
+   * Reward revocation
+   * Abuse enforcement
+* GDPR-compliant handling of referral data required
+
+
+________________
+
+
+12. One-Line Developer Summary
+Referral rewards unlock in stages: verification → backlink → subscription, with full rewards gated behind subscription and full admin control.

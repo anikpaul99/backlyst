@@ -1,0 +1,79 @@
+admin@ip-172-31-40-151:~/main/infrastructure$ cat Caddyfile 
+backlystapi.softvenceomegaforce.cloud {
+    # Regex matcher: localhost with any port, or your prod origins
+    @cors_origin {
+        header_regexp origin Origin ^(https://backlystweb\.softvenceomegaforce\.cloud|https://backlystadmin\.softvenceomegaforce\.cloud|http://localhost(:[0-9]+)?)$
+    }
+
+    @preflight {
+        method OPTIONS
+    }
+
+    handle @preflight {
+        header @cors_origin Access-Control-Allow-Origin "{http.request.header.Origin}"
+        header Access-Control-Allow-Methods "GET,HEAD,POST,PUT,PATCH,DELETE,OPTIONS"
+        header Access-Control-Allow-Headers "Content-Type, Authorization, ngrok-skip-browser-warning"
+        header Access-Control-Allow-Credentials "true"
+        respond "" 204
+    }
+
+    reverse_proxy backend:5000 {
+        header_down -Access-Control-Allow-Origin
+        header_down -Access-Control-Allow-Methods
+        header_down -Access-Control-Allow-Headers
+        header_down -Access-Control-Allow-Credentials
+    }
+
+    header @cors_origin Access-Control-Allow-Origin "{http.request.header.Origin}"
+    header Access-Control-Allow-Methods "GET,HEAD,POST,PUT,PATCH,DELETE,OPTIONS"
+    header Access-Control-Allow-Headers "Content-Type, Authorization, ngrok-skip-browser-warning"
+    header Access-Control-Allow-Credentials "true"
+}
+
+backlystweb.softvenceomegaforce.cloud {
+    reverse_proxy frontend:3000 # Frontend Service
+}
+
+backlystadmin.softvenceomegaforce.cloud {
+    reverse_proxy dashboard:3043
+}
+
+#--------------------------------------------------------------------------------------------
+
+api.backlyst.co.uk {
+    map {http.request.header.Origin} {allowed_origin} {
+        https://backlystweb.softvenceomegaforce.cloud    https://backlystweb.softvenceomegaforce.cloud
+        https://backlystadmin.softvenceomegaforce.cloud   https://backlystadmin.softvenceomegaforce.cloud
+        default ""
+    }
+
+    @preflight {
+        method OPTIONS
+    }
+    handle @preflight {
+        header Access-Control-Allow-Origin "{allowed_origin}"
+        header Access-Control-Allow-Methods "GET,HEAD,POST,PUT,PATCH,DELETE,OPTIONS"
+        header Access-Control-Allow-Headers "Content-Type, Authorization, ngrok-skip-browser-warning"
+        header Access-Control-Allow-Credentials "true"
+        respond "" 204
+    }
+
+    reverse_proxy backend:5000 {
+        header_down -Access-Control-Allow-Origin
+        header_down -Access-Control-Allow-Methods
+        header_down -Access-Control-Allow-Headers
+        header_down -Access-Control-Allow-Credentials
+    }
+
+    header Access-Control-Allow-Origin "{allowed_origin}"
+    header Access-Control-Allow-Methods "GET,HEAD,POST,PUT,PATCH,DELETE,OPTIONS"
+    header Access-Control-Allow-Headers "Content-Type, Authorization, ngrok-skip-browser-warning"
+    header Access-Control-Allow-Credentials "true"
+}
+
+backlyst.co.uk {
+    reverse_proxy frontend:3000 # Frontend Service
+}
+admin.backlyst.co.uk {
+    reverse_proxy dashboard:3043
+}

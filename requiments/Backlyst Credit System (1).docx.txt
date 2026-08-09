@@ -1,0 +1,165 @@
+﻿Backlyst Credit System – Full Specification (Updated)
+1. Overview
+The Backlyst credit system governs task creation, visibility, and user incentives in a clear, fair, and contribution-driven way.
+There are two main types of credits:
+1. Task Credits – for creating backlinks or guest posts.
+2. Visibility Credits (£9.99 each) – optional, for extending marketplace visibility.
+Key principles:
+* Task credits are earned, spent, and tracked per website.
+* Visibility credits supplement weekly backlink contributions and extend marketplace exposure temporarily.
+* DA (Domain Authority) affects marketplace ranking, not credit cost.
+* All credit types are tracked separately, with tier-specific limits and audit enforcement.
+________________
+
+
+2. Credit Types and Costs
+Credit Type
+	Use Case
+	Cost / Earn Method
+	Expiry / Notes
+	Task Credit
+	Backlink / Guest Post creation
+	Subscription allocation, earned via verified backlinks, referrals, or milestones
+	Subscription credits expire at end of billing period; earned/referral credits never expire
+	Visibility Credit
+	Maintain or extend marketplace visibility
+	Paid add-on £9.99 per credit
+	Extends visibility by 7 days per credit; cannot be used for tasks
+	________________
+
+
+3. Task Credit Costs
+Task Type
+	Task Credit Cost
+	Backlink
+	1 credit
+	Guest Post
+	2 credits
+	Notes:
+* Guest posts offer greater SEO benefit, hence higher cost.
+* DA does not affect credit cost.
+* Credits are spent only after the backlink or guest post is verified and accepted by the receiving user.
+________________
+
+
+4. Subscription Tiers and Task Credits
+Tier
+	Monthly Price
+	Task Credits Included
+	Max Task Credit Capacity
+	Visibility Credit Capacity
+	Free
+	£0
+	1
+	5
+	2
+	Silver
+	£44.99
+	5
+	10
+	5
+	Gold
+	£79.99
+	10
+	50
+	10
+	Platinum
+	£139.99
+	25
+	100
+	20
+	Rules:
+* Task credits refresh monthly for subscription-based credits.
+* Earned/referral credits are added to wallet and never expire.
+* Visibility credits are optional, purchased separately.
+* DA influences ranking only, not task credit cost.
+________________
+
+
+5. Earning Task Credits
+Methods:
+1. Weekly Backlink Contribution: +1 task credit per verified backlink.
+2. Milestones: Every 10 verified backlinks → +1 task credit.
+3. Referrals (Updated Safeguards):
+   * Referrer: +1 task credit only after referred user posts their first verified backlink.
+   * New confirmed paid user: +2 task credits after first verified backlink.
+   * Limit: One referral credit per confirmed user.
+________________
+
+
+6. Visibility Rules
+* Standard visibility is maintained by posting 1 verified backlink per week.
+* Optional visibility credits (£9.99 each) extend marketplace visibility by 7 days per credit.
+* Grace period: 2 days after missed backlink before visibility pauses.
+* DA weighting affects marketplace ranking only, not credits.
+* Posting a backlink restores visibility for free, regardless of purchased visibility credits.
+* Alerts/reminders should notify users of:
+   * Low task credits
+   * Upcoming visibility expiry
+   * Milestone opportunities
+________________
+
+
+7. Limits & Enforcement
+* Users cannot hold more task credits than max capacity per tier.
+* Visibility credits cannot be applied to tasks; only for marketplace exposure.
+* Weekly backlink contribution is mandatory to remain visible unless using visibility credits.
+* Admin overrides only for extreme platform-wide imbalance, and all actions must be logged.
+________________
+
+
+8. Milestones & Badges
+* Milestones are tracked per website and visually highlighted on the dashboard and in marketplace listings.
+* Badge types:
+   1. Top Contributor Badge – e.g., 20 verified backlinks.
+   2. Verified Badge – awarded after website verification.
+* Badges valid for 30 days; eligibility re-evaluated continuously.
+* Certain badges may grant visibility credit rewards.
+* Hover or click tooltip displays badge criteria for transparency.
+________________
+
+
+9. Developer Implementation Notes
+1. Credit Tracking:
+   * Separate balances: subscription task credits, earned/referral task credits, visibility credits.
+   * Real-time updates whenever a task is created, completed, or a backlink is verified.
+2. Credit Usage:
+   * Deduct the correct task credit type (backlink/guest post) after acceptance by the recipient.
+   * Visibility credits consumed automatically when about to expire.
+3. DA Weighting:
+   * Influences marketplace ranking only.
+   * Ranking formula example: Rank Score = (Weekly Contribution × DA × Consistency Factor).
+   * Must not alter task credit costs or earned/referral credit rates.
+4. Milestones & Badges:
+   * Log every 10 verified backlinks → +1 task credit.
+   * Display milestone progress visually in dashboard.
+   * Trigger badge award and optional visibility credit reward.
+5. Notifications:
+   * Task credits low
+   * Visibility about to expire
+   * Milestones achieved
+   * Referral credits added
+6. Audit & Security:
+   * All credit transactions logged with timestamp, user ID, and reason.
+   * Admin adjustments require a logged reason code.
+   * Optional: read-only user view of credit history.
+________________
+
+
+10. Summary of Costs
+Item
+	Cost / Credit
+	Backlink (task credit)
+	1 credit
+	Guest Post (task credit)
+	2 credits
+	Visibility Credit
+	£9.99 each, 7-day extension
+	________________
+
+
+✅ This system is:
+* Fair: all users pay consistent task credits; DA affects visibility only.
+* Safe: referral abuse prevented; audit trail ensures transparency.
+* Contribution-driven: weekly backlink posting required; visibility credits are optional.
+* Clear: tier limits, milestones, and badges visually communicated.

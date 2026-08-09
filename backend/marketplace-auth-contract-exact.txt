@@ -1,0 +1,299 @@
+=== EXACT LOGIN AND GET-ME IMPLEMENTATION ===
+  async login(payload: LoginDto, req: Request) {
+    const isUserExist = await this.prisma.user.findUnique({
+      where: { email: payload.email },
+      select: {
+        id: true,
+        email: true,
+        password: true,
+        isVerified: true,
+        status: true,
+        isDeleted: true,
+        role: true,
+      },
+    });
+
+    if (!isUserExist || isUserExist.isDeleted) {
+      throw new UnauthorizedException('Invalid Credentials');
+    }
+
+    if (!isUserExist.isVerified) {
+      throw new UnauthorizedException(
+        'User not verified, Please verify your account first.',
+      );
+    }
+
+    if (isUserExist.status !== 'ACTIVE') {
+      throw new BadRequestException('User is not active');
+    }
+
+    if (!isUserExist.password) {
+      throw new BadRequestException(
+        'This account does not support password login',
+      );
+    }
+
+    const isPasswordMatch = await bcrypt.compare(
+      payload.password,
+      isUserExist.password,
+    );
+
+    if (!isPasswordMatch) {
+      throw new UnauthorizedException('Invalid Credentials');
+    }
+
+    const { ip, userAgent, device } = this.generateSessionInfo(req);
+
+    const session = await this.prisma.session.create({
+      data: {
+        userId: isUserExist.id,
+        ipAddress: ip,
+        userAgent,
+        device,
+        loginAt: new Date(),
+      },
+    });
+
+    const accessToken = this.generateJwtToken({
+      id: isUserExist.id,
+      email: isUserExist.email,
+      role: isUserExist.role,
+      sessionId: session.id,
+    });
+
+    return sendResponse('User logged in successfully', { accessToken });
+  }
+
+  async getMe(userId: string) {
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      omit: {
+        password: true,
+        isDeleted: true,
+        isVerified: true,
+        registrationTime: true,
+        createdAt: true,
+        updatedAt: true,
+        punishmentReason: true,
+        suspendStart: true,
+        suspendEnd: true,
+      },
+      include: {
+        sessions: {
+          where: { logoutAt: null },
+          select: {
+            id: true,
+            ipAddress: true,
+            device: true,
+            userAgent: true,
+            loginAt: true,
+            logoutAt: true,
+          },
+        },
+      },
+    });
+
+    if (!user) {
+      throw new NotFoundException('User not found');
+    }
+
+    if (user.status !== 'ACTIVE') {
+      throw new BadRequestException('User is not active');
+    }
+
+    const signedImageUrl = await this.s3.resolveFileUrl(
+      user.imageKey ?? user.imageUrl,
+    );
+
+=== CURRENT LOGIN HELPER ===
+import { test, expect } from '@playwright/test';
+import type { APIRequestContext } from '@playwright/test';
+import { PrismaClient } from '@prisma/client';
+import { MARKETPLACE_E2E_IDS } from '../marketplace-seed';
+
+const prisma = new PrismaClient();
+
+test.afterAll(async () => {
+  await prisma.$disconnect();
+});
+
+async function loginOrFail(
+  request: APIRequestContext,
+  label: string,
+  email: string,
+): Promise<string> {
+  const response = await request.post('/auth/login', {
+    data: {
+      email,
+      password: 'Password123!',
+    },
+  });
+
+  const rawBody = await response.text();
+
+  expect(
+    response.ok(),
+    `${label} login failed with HTTP ${response.status()}: ${rawBody.slice(0, 500)}`,
+  ).toBeTruthy();
+
+  let body: any;
+
+  try {
+    body = JSON.parse(rawBody);
+  } catch {
+    throw new Error(
+      `${label} login returned a non-JSON response: ${rawBody.slice(0, 500)}`,
+    );
+  }
+
+  const token = body?.data?.accessToken ?? body?.accessToken;
+
+  if (typeof token !== 'string' || token.length === 0) {
+    throw new Error(
+      `${label} login succeeded but no access token was returned.`,
+    );
+  }
+
+  return token;
+}
+
+async function createMarketplaceTaskOrFail(
+  request: APIRequestContext,
+  requesterToken: string,
+  label: string,
+): Promise<any> {
+  const response = await request.post('/task-requester', {
+    headers: {
+      Authorization: `Bearer ${requesterToken}`,
+    },
+    multipart: {
+      data: JSON.stringify({
+        requesterWebsiteId: MARKETPLACE_E2E_IDS.requesterWebsiteId,
+        projectTitle: `${label} ${Date.now()}`,
+        targetUrl: `https://requester-brand-e2e.test/${Date.now()}`,
+
+=== SEND RESPONSE HELPER ===
+SEND_RESPONSE_FILE=src/utils/sendResponse.ts
+export function sendResponse<T>(message: string, data?: T) {
+  if (data !== undefined) {
+    return {
+      success: true,
+      message,
+      data,
+    };
+  }
+
+  return {
+    success: true,
+    message,
+  };
+}
+
+=== SESSION PRISMA MODEL ===
+model Session {
+  id     String @id @default(uuid())
+  userId String
+
+  ipAddress String
+  userAgent String
+  device    String
+
+  loginAt  DateTime  @default(now())
+  logoutAt DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id])
+
+  @@unique([userId, id])
+  @@index([userId])
+}
+
+=== AUTH FIXTURE USERS ===
+81-        subscriptionTaskCredits,
+82-        earnedTaskCredits: 0,
+83-        allocatedPurchasedCredits: 0,
+84-        allocatedReferralCredits: 0,
+85-        visibilityCredits: 200,
+86-        visibilityActiveUntil,
+87-      },
+88-    });
+89-  };
+90-
+91-  // 1. Seed Requester User & Credit Wallet
+92-  const requester = await prisma.user.upsert({
+93:    where: { email: 'requester.e2e@backlyst.test' },
+94-    create: {
+95-      name: 'E2E Test Requester',
+96:      email: 'requester.e2e@backlyst.test',
+97-      password: passwordHash,
+98-      role: UserRole.USER,
+99-      isVerified: true,
+100-      status: 'ACTIVE',
+101-    },
+102-    update: { password: passwordHash, status: 'ACTIVE' },
+103-  });
+104-
+105-  await prisma.userCreditWallet.upsert({
+106-    where: { userId: requester.id },
+107-    create: {
+108-      userId: requester.id,
+--
+143-      websiteId: requesterWebsite.id,
+144-      userId: requester.id,
+145-      visibilityScore: 80,
+146-      opportunityScore: 80,
+147-      reputationScore: 85,
+148-      marketplaceStatus: WebsiteMarketplaceStatus.ACTIVE,
+149-    },
+150-    update: {},
+151-  });
+152-
+153-  // 3. Seed Active Provider User & Website Profile
+154-  const providerActive = await prisma.user.upsert({
+155:    where: { email: 'provider.active.e2e@backlyst.test' },
+156-    create: {
+157-      name: 'Active E2E Provider',
+158:      email: 'provider.active.e2e@backlyst.test',
+159-      password: passwordHash,
+160-      role: UserRole.USER,
+161-      isVerified: true,
+162-      status: 'ACTIVE',
+163-    },
+164-    update: { password: passwordHash, status: 'ACTIVE' },
+165-  });
+166-
+167-  const providerActiveWebsite = await prisma.website.upsert({
+168-    where: { id: MARKETPLACE_E2E_IDS.activeProviderWebsiteId },
+169-    create: {
+170-      id: MARKETPLACE_E2E_IDS.activeProviderWebsiteId,
+--
+192-      reputationScore: 90,
+193-      qualityScore: 92,
+194-      marketplaceStatus: WebsiteMarketplaceStatus.ACTIVE,
+195-    },
+196-    update: {
+197-      marketplaceStatus: WebsiteMarketplaceStatus.ACTIVE,
+198-      visibilityScore: 90,
+199-    },
+200-  });
+201-
+202-  // 4. Seed Restricted Provider User & Website Profile (Edge Case / Algorithmic Suppression)
+203-  const providerRestricted = await prisma.user.upsert({
+204:    where: { email: 'provider.restricted.e2e@backlyst.test' },
+205-    create: {
+206-      name: 'Restricted E2E Provider',
+207:      email: 'provider.restricted.e2e@backlyst.test',
+208-      password: passwordHash,
+209-      role: UserRole.USER,
+210-      isVerified: true,
+211-      status: 'ACTIVE',
+212-    },
+213-    update: { password: passwordHash, status: 'ACTIVE' },
+214-  });
+215-
+216-  const providerRestrictedWebsite = await prisma.website.upsert({
+217-    where: { id: MARKETPLACE_E2E_IDS.restrictedProviderWebsiteId },
+218-    create: {
+219-      id: MARKETPLACE_E2E_IDS.restrictedProviderWebsiteId,

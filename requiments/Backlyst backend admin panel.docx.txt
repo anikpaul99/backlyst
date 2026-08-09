@@ -1,0 +1,264 @@
+﻿Backlyst – Admin Panel Layout (Expanded, Developer-Ready)
+Top-Level Navigation (Left Sidebar)
+* Dashboard
+* Users
+* Websites
+* Tasks
+* Credits
+* Visibility
+* Reviews & Badges
+* Referrals
+* Compliance & Governance ✅
+* Messages & Files
+* Analytics
+* System Settings
+* Audit Logs
+________________
+
+
+1. Dashboard
+Purpose: Real-time platform health and risk overview.
+Display:
+* Active users (daily / weekly / monthly)
+* Active websites
+* Tasks:
+   * Created
+   * Accepted
+   * Completed
+   * Disputed
+* Credit circulation:
+   * Subscription credits
+   * Earned/referral credits
+   * Visibility credits
+* Visibility status:
+   * Visible
+   * Grace period
+   * Hidden
+* Follow vs Nofollow backlink ratio
+* Fraud / abuse alerts
+* Compliance alerts (GDPR, disputes, takedowns)
+Admin Actions:
+* Click through to flagged users, websites, or tasks
+* Acknowledge alerts (logged)
+________________
+
+
+2. Users
+Views:
+* Full user list with filters:
+   * Email
+   * Subscription tier
+   * Status
+   * Country
+   * Referral status
+User Profile Includes:
+* Account status (active / suspended / banned)
+* Subscription history
+* Linked websites
+* Referral activity
+* Credit summary (read-only here)
+Admin Actions:
+* Suspend / ban / reinstate
+* Reset password
+* Force logout
+* Disable referrals
+* Add internal admin notes (non-user-visible)
+________________
+
+
+3. Websites
+Views:
+* Websites grouped by user
+* Verification status:
+   * Pending
+   * Verified
+   * Rejected
+* DA value (auto + admin override)
+* Visibility status
+* Badge status
+* Backlink contribution history
+Admin Actions:
+* Approve / reject verification (reason required)
+* Flag as spam or abuse
+* Adjust DA (override logged)
+* Toggle marketplace visibility
+* Force re-verification
+________________
+
+
+4. Tasks
+Views:
+* All marketplace tasks
+* Filters:
+   * Backlink / Guest post
+   * Follow / Nofollow / UGC / Sponsored
+   * Status (pending / accepted / completed / rejected / disputed)
+* Task detail view:
+   * Posting site
+   * Receiving site
+   * URL
+   * Link attribute
+   * Credits used
+Admin Actions:
+* Freeze task
+* Force approve / reject
+* Reverse or refund credits (reason required)
+* Resolve disputes
+* Flag abuse patterns
+________________
+
+
+5. Credits
+Views (Per Website Wallet):
+* Subscription task credits
+* Earned/referral task credits
+* Visibility credits
+* Credit capacity vs current balance
+Admin Controls:
+* Manual credit add/remove (reason mandatory)
+* Lock wallet (read-only)
+* Enforce credit caps per tier
+* View full credit transaction history
+Compliance Note:
+* Credits non-transferable
+* No cash value
+* No user-to-user credit transfers
+________________
+
+
+6. Visibility
+Views:
+* Visibility status per website
+* Weekly backlink contribution compliance
+* Visibility credit usage
+* Grace period timers
+* DA-weighted ranking score
+Admin Actions:
+* Pause or restore visibility
+* Apply grace period override
+* Extend visibility manually
+* Penalise repeated non-contribution
+________________
+
+
+7. Reviews & Badges
+Views:
+* All reviews and ratings
+* Flagged or reported reviews
+* Badge eligibility status
+Admin Actions:
+* Remove abusive reviews
+* Reset ratings (exceptional cases)
+* Assign / revoke badges:
+   * Verified
+   * Top Contributor
+   * Consistency
+* Set badge expiry
+* Apply badge-based visibility rewards
+________________
+
+
+8. Referrals
+Views:
+* Referral tree per user
+* Referral credit issuance history
+* Conversion status (free → paid)
+Admin Controls:
+* Approve / revoke referral credits
+* Enforce one-credit-per-user rule
+* Disable referrals for abuse
+* Freeze referral system globally (emergency)
+________________
+
+
+9. Compliance & Governance (Critical)
+Credit System Compliance:
+* Proof credits ≠ stored value
+* Logs of:
+   * Earn
+   * Spend
+   * Expiry
+* No cash conversion paths
+User Consent Records:
+* Terms & Conditions acceptance
+* Privacy Policy acceptance
+* Versioned consent tracking
+* Forced re-acceptance on updates
+Data Protection (UK & US):
+* GDPR data export
+* GDPR deletion requests
+* CCPA opt-out flags
+* Data access logs
+Disputes & Abuse:
+* Dispute records
+* Fraud flags
+* Abuse reports
+* Enforcement actions taken
+Payments (Read-Only):
+* Subscriptions
+* Visibility credit purchases
+* VAT records
+* Refund history
+All files need to be downloadable
+________________
+
+
+10. Messages & Files
+Views:
+* Task-based chats
+* Uploaded files
+* File metadata
+Admin Actions:
+* Delete messages
+* Remove files
+* View evidence for disputes
+* Flag conversations for abuse
+* Downloadable 
+________________
+
+
+11. Analytics
+Reports:
+* Marketplace supply vs demand
+* Credit velocity
+* Visibility churn
+* DA distribution
+* Follow vs No follow trends
+* User retention
+Exports:
+* CSV / PDF (admin-only)
+________________
+
+
+12. System Settings
+Configurable Controls:
+* Subscription pricing
+* Credit limits per tier
+* Visibility rules
+* Grace periods
+* Badge thresholds
+* Referral reward values
+* Feature toggles
+Access: Super Admin only
+________________
+
+
+13. Audit Logs 
+Immutable Logs Must Include:
+* Admin ID
+* Timestamp
+* Action type
+* Affected entity (user / website / task / credit)
+* Before & after state
+* Reason code
+Access:
+* Super Admin
+* Compliance Admin (read-only)
+________________
+
+
+This admin panel:
+* Covers UK & US legal exposure
+* Protects against credit misuse
+* Supports follow & no follow backlinks
+* Provides full auditability

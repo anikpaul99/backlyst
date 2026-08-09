@@ -1,0 +1,861 @@
+=== TEST RESULT FILES ===
+test-results/marketplace-algorithm.api--4aaa6-05-Admin-Creates-Fixed-User-api/error-context.md
+test-results/marketplace-algorithm.api--4aaa6-05-Admin-Creates-Fixed-User-api/trace.zip
+test-results/marketplace-backend.log
+
+=== FAILURE TEXT FROM TEST RESULTS ===
+test-results/marketplace-algorithm.api--4aaa6-05-Admin-Creates-Fixed-User-api/error-context.md-1-# Instructions
+test-results/marketplace-algorithm.api--4aaa6-05-Admin-Creates-Fixed-User-api/error-context.md-2-
+test-results/marketplace-algorithm.api--4aaa6-05-Admin-Creates-Fixed-User-api/error-context.md-3-- Following Playwright test failed.
+test-results/marketplace-algorithm.api--4aaa6-05-Admin-Creates-Fixed-User-api/error-context.md-4-- Explain why, be concise, respect Playwright best practices.
+test-results/marketplace-algorithm.api--4aaa6-05-Admin-Creates-Fixed-User-api/error-context.md-5-- Provide a snippet of code with the fix, if possible.
+test-results/marketplace-algorithm.api--4aaa6-05-Admin-Creates-Fixed-User-api/error-context.md-6-
+test-results/marketplace-algorithm.api--4aaa6-05-Admin-Creates-Fixed-User-api/error-context.md-7-# Test info
+test-results/marketplace-algorithm.api--4aaa6-05-Admin-Creates-Fixed-User-api/error-context.md-8-
+test-results/marketplace-algorithm.api--4aaa6-05-Admin-Creates-Fixed-User-api/error-context.md:9:- Name: marketplace-algorithm.api.spec.ts >> Backlyst Marketplace Algorithm - API Test Suite >> 10. TC-WF-005 Admin Creates Fixed User
+test-results/marketplace-algorithm.api--4aaa6-05-Admin-Creates-Fixed-User-api/error-context.md-10-- Location: test/e2e/marketplace-algorithm.api.spec.ts:913:7
+test-results/marketplace-algorithm.api--4aaa6-05-Admin-Creates-Fixed-User-api/error-context.md-11-
+test-results/marketplace-algorithm.api--4aaa6-05-Admin-Creates-Fixed-User-api/error-context.md-12-# Error details
+test-results/marketplace-algorithm.api--4aaa6-05-Admin-Creates-Fixed-User-api/error-context.md-13-
+test-results/marketplace-algorithm.api--4aaa6-05-Admin-Creates-Fixed-User-api/error-context.md-14-```
+test-results/marketplace-algorithm.api--4aaa6-05-Admin-Creates-Fixed-User-api/error-context.md:15:Error: expect(received).toBe(expected) // Object.is equality
+test-results/marketplace-algorithm.api--4aaa6-05-Admin-Creates-Fixed-User-api/error-context.md-16-
+test-results/marketplace-algorithm.api--4aaa6-05-Admin-Creates-Fixed-User-api/error-context.md:17:Expected: "ADMIN"
+test-results/marketplace-algorithm.api--4aaa6-05-Admin-Creates-Fixed-User-api/error-context.md:18:Received: "USER"
+test-results/marketplace-algorithm.api--4aaa6-05-Admin-Creates-Fixed-User-api/error-context.md-19-```
+test-results/marketplace-algorithm.api--4aaa6-05-Admin-Creates-Fixed-User-api/error-context.md-20-
+test-results/marketplace-algorithm.api--4aaa6-05-Admin-Creates-Fixed-User-api/error-context.md-21-```
+test-results/marketplace-algorithm.api--4aaa6-05-Admin-Creates-Fixed-User-api/error-context.md:22:Error: expect(received).not.toHaveProperty(path)
+test-results/marketplace-algorithm.api--4aaa6-05-Admin-Creates-Fixed-User-api/error-context.md-23-
+test-results/marketplace-algorithm.api--4aaa6-05-Admin-Creates-Fixed-User-api/error-context.md:24:Expected path: not "password"
+test-results/marketplace-algorithm.api--4aaa6-05-Admin-Creates-Fixed-User-api/error-context.md-25-
+test-results/marketplace-algorithm.api--4aaa6-05-Admin-Creates-Fixed-User-api/error-context.md-26-Received value: "$2b$10$0ORVnfAppobl4f4qPMmK7.7EWchxWem6LmBS1Cv4h7mYYg2iHYAMK"
+test-results/marketplace-algorithm.api--4aaa6-05-Admin-Creates-Fixed-User-api/error-context.md-27-```
+test-results/marketplace-algorithm.api--4aaa6-05-Admin-Creates-Fixed-User-api/error-context.md-28-
+test-results/marketplace-algorithm.api--4aaa6-05-Admin-Creates-Fixed-User-api/error-context.md-29-```
+test-results/marketplace-algorithm.api--4aaa6-05-Admin-Creates-Fixed-User-api/error-context.md:30:Error: expect(received).toBe(expected) // Object.is equality
+test-results/marketplace-algorithm.api--4aaa6-05-Admin-Creates-Fixed-User-api/error-context.md-31-
+test-results/marketplace-algorithm.api--4aaa6-05-Admin-Creates-Fixed-User-api/error-context.md:32:Expected: "ADMIN"
+test-results/marketplace-algorithm.api--4aaa6-05-Admin-Creates-Fixed-User-api/error-context.md:33:Received: "USER"
+test-results/marketplace-algorithm.api--4aaa6-05-Admin-Creates-Fixed-User-api/error-context.md-34-```
+test-results/marketplace-algorithm.api--4aaa6-05-Admin-Creates-Fixed-User-api/error-context.md-35-
+test-results/marketplace-algorithm.api--4aaa6-05-Admin-Creates-Fixed-User-api/error-context.md-36-```
+test-results/marketplace-algorithm.api--4aaa6-05-Admin-Creates-Fixed-User-api/error-context.md:37:Error: Admin-created fixed user login failed with HTTP 401: {"success":false,"statusCode":401,"message":"Invalid Credentials"}
+test-results/marketplace-algorithm.api--4aaa6-05-Admin-Creates-Fixed-User-api/error-context.md-38-
+test-results/marketplace-algorithm.api--4aaa6-05-Admin-Creates-Fixed-User-api/error-context.md:39:expect(received).toBeTruthy()
+test-results/marketplace-algorithm.api--4aaa6-05-Admin-Creates-Fixed-User-api/error-context.md-40-
+test-results/marketplace-algorithm.api--4aaa6-05-Admin-Creates-Fixed-User-api/error-context.md:41:Received: false
+test-results/marketplace-algorithm.api--4aaa6-05-Admin-Creates-Fixed-User-api/error-context.md-42-```
+test-results/marketplace-algorithm.api--4aaa6-05-Admin-Creates-Fixed-User-api/error-context.md-43-
+test-results/marketplace-algorithm.api--4aaa6-05-Admin-Creates-Fixed-User-api/error-context.md-44-# Test source
+test-results/marketplace-algorithm.api--4aaa6-05-Admin-Creates-Fixed-User-api/error-context.md-45-
+test-results/marketplace-algorithm.api--4aaa6-05-Admin-Creates-Fixed-User-api/error-context.md-46-```ts
+test-results/marketplace-algorithm.api--4aaa6-05-Admin-Creates-Fixed-User-api/error-context.md-47-  1   | import { test, expect } from '@playwright/test';
+test-results/marketplace-algorithm.api--4aaa6-05-Admin-Creates-Fixed-User-api/error-context.md-48-  2   | import type { APIRequestContext } from '@playwright/test';
+test-results/marketplace-algorithm.api--4aaa6-05-Admin-Creates-Fixed-User-api/error-context.md-49-  3   | import { PrismaClient } from '@prisma/client';
+test-results/marketplace-algorithm.api--4aaa6-05-Admin-Creates-Fixed-User-api/error-context.md-50-  4   | import { MARKETPLACE_E2E_IDS } from '../marketplace-seed';
+test-results/marketplace-algorithm.api--4aaa6-05-Admin-Creates-Fixed-User-api/error-context.md-51-  5   | 
+test-results/marketplace-algorithm.api--4aaa6-05-Admin-Creates-Fixed-User-api/error-context.md-52-  6   | const prisma = new PrismaClient();
+test-results/marketplace-algorithm.api--4aaa6-05-Admin-Creates-Fixed-User-api/error-context.md-53-  7   | 
+test-results/marketplace-algorithm.api--4aaa6-05-Admin-Creates-Fixed-User-api/error-context.md-54-  8   | test.afterAll(async () => {
+test-results/marketplace-algorithm.api--4aaa6-05-Admin-Creates-Fixed-User-api/error-context.md-55-  9   |   await prisma.$disconnect();
+test-results/marketplace-algorithm.api--4aaa6-05-Admin-Creates-Fixed-User-api/error-context.md-56-  10  | });
+test-results/marketplace-algorithm.api--4aaa6-05-Admin-Creates-Fixed-User-api/error-context.md-57-  11  | 
+test-results/marketplace-algorithm.api--4aaa6-05-Admin-Creates-Fixed-User-api/error-context.md-58-  12  | async function loginOrFail(
+test-results/marketplace-algorithm.api--4aaa6-05-Admin-Creates-Fixed-User-api/error-context.md-59-  13  |   request: APIRequestContext,
+test-results/marketplace-algorithm.api--4aaa6-05-Admin-Creates-Fixed-User-api/error-context.md-60-  14  |   label: string,
+test-results/marketplace-algorithm.api--4aaa6-05-Admin-Creates-Fixed-User-api/error-context.md-61-  15  |   email: string,
+test-results/marketplace-algorithm.api--4aaa6-05-Admin-Creates-Fixed-User-api/error-context.md-62-  16  | ): Promise<string> {
+test-results/marketplace-algorithm.api--4aaa6-05-Admin-Creates-Fixed-User-api/error-context.md-63-  17  |   const response = await request.post('/auth/login', {
+test-results/marketplace-algorithm.api--4aaa6-05-Admin-Creates-Fixed-User-api/error-context.md-64-  18  |     data: {
+test-results/marketplace-algorithm.api--4aaa6-05-Admin-Creates-Fixed-User-api/error-context.md-65-  19  |       email,
+test-results/marketplace-algorithm.api--4aaa6-05-Admin-Creates-Fixed-User-api/error-context.md:66:  20  |       password: 'Password123!',
+test-results/marketplace-algorithm.api--4aaa6-05-Admin-Creates-Fixed-User-api/error-context.md-67-  21  |     },
+test-results/marketplace-algorithm.api--4aaa6-05-Admin-Creates-Fixed-User-api/error-context.md-68-  22  |   });
+test-results/marketplace-algorithm.api--4aaa6-05-Admin-Creates-Fixed-User-api/error-context.md-69-  23  | 
+test-results/marketplace-algorithm.api--4aaa6-05-Admin-Creates-Fixed-User-api/error-context.md-70-  24  |   const rawBody = await response.text();
+test-results/marketplace-algorithm.api--4aaa6-05-Admin-Creates-Fixed-User-api/error-context.md-71-  25  | 
+test-results/marketplace-algorithm.api--4aaa6-05-Admin-Creates-Fixed-User-api/error-context.md:72:  26  |   expect(
+test-results/marketplace-algorithm.api--4aaa6-05-Admin-Creates-Fixed-User-api/error-context.md-73-  27  |     response.ok(),
+test-results/marketplace-algorithm.api--4aaa6-05-Admin-Creates-Fixed-User-api/error-context.md-74-  28  |     `${label} login failed with HTTP ${response.status()}: ${rawBody.slice(0, 500)}`,
+test-results/marketplace-algorithm.api--4aaa6-05-Admin-Creates-Fixed-User-api/error-context.md-75-> 29  |   ).toBeTruthy();
+test-results/marketplace-algorithm.api--4aaa6-05-Admin-Creates-Fixed-User-api/error-context.md:76:      |     ^ Error: Admin-created fixed user login failed with HTTP 401: {"success":false,"statusCode":401,"message":"Invalid Credentials"}
+test-results/marketplace-algorithm.api--4aaa6-05-Admin-Creates-Fixed-User-api/error-context.md-77-  30  | 
+test-results/marketplace-algorithm.api--4aaa6-05-Admin-Creates-Fixed-User-api/error-context.md-78-  31  |   let body: any;
+test-results/marketplace-algorithm.api--4aaa6-05-Admin-Creates-Fixed-User-api/error-context.md-79-  32  | 
+test-results/marketplace-algorithm.api--4aaa6-05-Admin-Creates-Fixed-User-api/error-context.md-80-  33  |   try {
+test-results/marketplace-algorithm.api--4aaa6-05-Admin-Creates-Fixed-User-api/error-context.md-81-  34  |     body = JSON.parse(rawBody);
+test-results/marketplace-algorithm.api--4aaa6-05-Admin-Creates-Fixed-User-api/error-context.md-82-  35  |   } catch {
+test-results/marketplace-algorithm.api--4aaa6-05-Admin-Creates-Fixed-User-api/error-context.md-83-  36  |     throw new Error(
+test-results/marketplace-algorithm.api--4aaa6-05-Admin-Creates-Fixed-User-api/error-context.md-84-  37  |       `${label} login returned a non-JSON response: ${rawBody.slice(0, 500)}`,
+test-results/marketplace-algorithm.api--4aaa6-05-Admin-Creates-Fixed-User-api/error-context.md-85-  38  |     );
+test-results/marketplace-algorithm.api--4aaa6-05-Admin-Creates-Fixed-User-api/error-context.md-86-  39  |   }
+test-results/marketplace-algorithm.api--4aaa6-05-Admin-Creates-Fixed-User-api/error-context.md-87-  40  | 
+test-results/marketplace-algorithm.api--4aaa6-05-Admin-Creates-Fixed-User-api/error-context.md-88-  41  |   const token = body?.data?.accessToken ?? body?.accessToken;
+--
+test-results/marketplace-algorithm.api--4aaa6-05-Admin-Creates-Fixed-User-api/error-context.md-114-  67  |         placementGuidelines:
+test-results/marketplace-algorithm.api--4aaa6-05-Admin-Creates-Fixed-User-api/error-context.md-115-  68  |           'Deterministic E2E task used to verify marketplace matching.',
+test-results/marketplace-algorithm.api--4aaa6-05-Admin-Creates-Fixed-User-api/error-context.md-116-  69  |         placementType: 'GUEST_POST',
+test-results/marketplace-algorithm.api--4aaa6-05-Admin-Creates-Fixed-User-api/error-context.md-117-  70  |         linkAttribute: 'DOFOLLOW',
+test-results/marketplace-algorithm.api--4aaa6-05-Admin-Creates-Fixed-User-api/error-context.md-118-  71  |         requestedDeadlineDays: 7,
+test-results/marketplace-algorithm.api--4aaa6-05-Admin-Creates-Fixed-User-api/error-context.md-119-  72  |         walletType: 'SUBSCRIPTION',
+test-results/marketplace-algorithm.api--4aaa6-05-Admin-Creates-Fixed-User-api/error-context.md-120-  73  |       }),
+test-results/marketplace-algorithm.api--4aaa6-05-Admin-Creates-Fixed-User-api/error-context.md-121-  74  |     },
+test-results/marketplace-algorithm.api--4aaa6-05-Admin-Creates-Fixed-User-api/error-context.md-122-  75  |   });
+test-results/marketplace-algorithm.api--4aaa6-05-Admin-Creates-Fixed-User-api/error-context.md-123-  76  | 
+test-results/marketplace-algorithm.api--4aaa6-05-Admin-Creates-Fixed-User-api/error-context.md-124-  77  |   const rawBody = await response.text();
+test-results/marketplace-algorithm.api--4aaa6-05-Admin-Creates-Fixed-User-api/error-context.md-125-  78  | 
+test-results/marketplace-algorithm.api--4aaa6-05-Admin-Creates-Fixed-User-api/error-context.md:126:  79  |   expect(
+test-results/marketplace-algorithm.api--4aaa6-05-Admin-Creates-Fixed-User-api/error-context.md-127-  80  |     response.ok(),
+test-results/marketplace-algorithm.api--4aaa6-05-Admin-Creates-Fixed-User-api/error-context.md-128-  81  |     `${label} creation failed with HTTP ${response.status()}: ${rawBody.slice(0, 1000)}`,
+test-results/marketplace-algorithm.api--4aaa6-05-Admin-Creates-Fixed-User-api/error-context.md-129-  82  |   ).toBeTruthy();
+test-results/marketplace-algorithm.api--4aaa6-05-Admin-Creates-Fixed-User-api/error-context.md-130-  83  | 
+test-results/marketplace-algorithm.api--4aaa6-05-Admin-Creates-Fixed-User-api/error-context.md-131-  84  |   let body: any;
+test-results/marketplace-algorithm.api--4aaa6-05-Admin-Creates-Fixed-User-api/error-context.md-132-  85  | 
+test-results/marketplace-algorithm.api--4aaa6-05-Admin-Creates-Fixed-User-api/error-context.md-133-  86  |   try {
+test-results/marketplace-algorithm.api--4aaa6-05-Admin-Creates-Fixed-User-api/error-context.md-134-  87  |     body = JSON.parse(rawBody);
+test-results/marketplace-algorithm.api--4aaa6-05-Admin-Creates-Fixed-User-api/error-context.md-135-  88  |   } catch {
+test-results/marketplace-algorithm.api--4aaa6-05-Admin-Creates-Fixed-User-api/error-context.md-136-  89  |     throw new Error(
+test-results/marketplace-algorithm.api--4aaa6-05-Admin-Creates-Fixed-User-api/error-context.md-137-  90  |       `${label} creation returned non-JSON content: ${rawBody.slice(0, 1000)}`,
+test-results/marketplace-algorithm.api--4aaa6-05-Admin-Creates-Fixed-User-api/error-context.md-138-  91  |     );
+test-results/marketplace-algorithm.api--4aaa6-05-Admin-Creates-Fixed-User-api/error-context.md-139-  92  |   }
+test-results/marketplace-algorithm.api--4aaa6-05-Admin-Creates-Fixed-User-api/error-context.md-140-  93  | 
+test-results/marketplace-algorithm.api--4aaa6-05-Admin-Creates-Fixed-User-api/error-context.md-141-  94  |   const task = body?.data ?? body;
+test-results/marketplace-algorithm.api--4aaa6-05-Admin-Creates-Fixed-User-api/error-context.md-142-  95  | 
+test-results/marketplace-algorithm.api--4aaa6-05-Admin-Creates-Fixed-User-api/error-context.md-143-  96  |   if (typeof task?.id !== 'string' || task.id.length === 0) {
+test-results/marketplace-algorithm.api--4aaa6-05-Admin-Creates-Fixed-User-api/error-context.md-144-  97  |     throw new Error(
+test-results/marketplace-algorithm.api--4aaa6-05-Admin-Creates-Fixed-User-api/error-context.md-145-  98  |       `${label} creation response did not contain a task ID: ${rawBody.slice(0, 1000)}`,
+test-results/marketplace-algorithm.api--4aaa6-05-Admin-Creates-Fixed-User-api/error-context.md-146-  99  |     );
+test-results/marketplace-algorithm.api--4aaa6-05-Admin-Creates-Fixed-User-api/error-context.md-147-  100 |   }
+test-results/marketplace-algorithm.api--4aaa6-05-Admin-Creates-Fixed-User-api/error-context.md-148-  101 | 
+test-results/marketplace-algorithm.api--4aaa6-05-Admin-Creates-Fixed-User-api/error-context.md:149:  102 |   expect(task.lifecycleStatus).toBe('OPEN');
+test-results/marketplace-algorithm.api--4aaa6-05-Admin-Creates-Fixed-User-api/error-context.md-150-  103 | 
+test-results/marketplace-algorithm.api--4aaa6-05-Admin-Creates-Fixed-User-api/error-context.md-151-  104 |   return task;
+test-results/marketplace-algorithm.api--4aaa6-05-Admin-Creates-Fixed-User-api/error-context.md-152-  105 | }
+test-results/marketplace-algorithm.api--4aaa6-05-Admin-Creates-Fixed-User-api/error-context.md-153-  106 | 
+test-results/marketplace-algorithm.api--4aaa6-05-Admin-Creates-Fixed-User-api/error-context.md-154-  107 | function extractOpportunityItems(body: any): any[] {
+test-results/marketplace-algorithm.api--4aaa6-05-Admin-Creates-Fixed-User-api/error-context.md-155-  108 |   const candidates = [
+test-results/marketplace-algorithm.api--4aaa6-05-Admin-Creates-Fixed-User-api/error-context.md-156-  109 |     body?.data?.items,
+test-results/marketplace-algorithm.api--4aaa6-05-Admin-Creates-Fixed-User-api/error-context.md-157-  110 |     body?.data?.data?.items,
+test-results/marketplace-algorithm.api--4aaa6-05-Admin-Creates-Fixed-User-api/error-context.md-158-  111 |     body?.data?.data,
+test-results/marketplace-algorithm.api--4aaa6-05-Admin-Creates-Fixed-User-api/error-context.md-159-  112 |     body?.data,
+test-results/marketplace-algorithm.api--4aaa6-05-Admin-Creates-Fixed-User-api/error-context.md-160-  113 |     body?.items,
+test-results/marketplace-algorithm.api--4aaa6-05-Admin-Creates-Fixed-User-api/error-context.md-161-  114 |   ];
+
+=== ERROR CONTEXT FILES ===
+
+--- FILE: test-results/marketplace-algorithm.api--4aaa6-05-Admin-Creates-Fixed-User-api/error-context.md ---
+# Instructions
+
+- Following Playwright test failed.
+- Explain why, be concise, respect Playwright best practices.
+- Provide a snippet of code with the fix, if possible.
+
+# Test info
+
+- Name: marketplace-algorithm.api.spec.ts >> Backlyst Marketplace Algorithm - API Test Suite >> 10. TC-WF-005 Admin Creates Fixed User
+- Location: test/e2e/marketplace-algorithm.api.spec.ts:913:7
+
+# Error details
+
+```
+Error: expect(received).toBe(expected) // Object.is equality
+
+Expected: "ADMIN"
+Received: "USER"
+```
+
+```
+Error: expect(received).not.toHaveProperty(path)
+
+Expected path: not "password"
+
+Received value: "$2b$10$0ORVnfAppobl4f4qPMmK7.7EWchxWem6LmBS1Cv4h7mYYg2iHYAMK"
+```
+
+```
+Error: expect(received).toBe(expected) // Object.is equality
+
+Expected: "ADMIN"
+Received: "USER"
+```
+
+```
+Error: Admin-created fixed user login failed with HTTP 401: {"success":false,"statusCode":401,"message":"Invalid Credentials"}
+
+expect(received).toBeTruthy()
+
+Received: false
+```
+
+# Test source
+
+```ts
+  1   | import { test, expect } from '@playwright/test';
+  2   | import type { APIRequestContext } from '@playwright/test';
+  3   | import { PrismaClient } from '@prisma/client';
+  4   | import { MARKETPLACE_E2E_IDS } from '../marketplace-seed';
+  5   | 
+  6   | const prisma = new PrismaClient();
+  7   | 
+  8   | test.afterAll(async () => {
+  9   |   await prisma.$disconnect();
+  10  | });
+  11  | 
+  12  | async function loginOrFail(
+  13  |   request: APIRequestContext,
+  14  |   label: string,
+  15  |   email: string,
+  16  | ): Promise<string> {
+  17  |   const response = await request.post('/auth/login', {
+  18  |     data: {
+  19  |       email,
+  20  |       password: 'Password123!',
+  21  |     },
+  22  |   });
+  23  | 
+  24  |   const rawBody = await response.text();
+  25  | 
+  26  |   expect(
+  27  |     response.ok(),
+  28  |     `${label} login failed with HTTP ${response.status()}: ${rawBody.slice(0, 500)}`,
+> 29  |   ).toBeTruthy();
+      |     ^ Error: Admin-created fixed user login failed with HTTP 401: {"success":false,"statusCode":401,"message":"Invalid Credentials"}
+  30  | 
+  31  |   let body: any;
+  32  | 
+  33  |   try {
+  34  |     body = JSON.parse(rawBody);
+  35  |   } catch {
+  36  |     throw new Error(
+  37  |       `${label} login returned a non-JSON response: ${rawBody.slice(0, 500)}`,
+  38  |     );
+  39  |   }
+  40  | 
+  41  |   const token = body?.data?.accessToken ?? body?.accessToken;
+  42  | 
+  43  |   if (typeof token !== 'string' || token.length === 0) {
+  44  |     throw new Error(
+  45  |       `${label} login succeeded but no access token was returned.`,
+  46  |     );
+  47  |   }
+  48  | 
+  49  |   return token;
+  50  | }
+  51  | 
+  52  | async function createMarketplaceTaskOrFail(
+  53  |   request: APIRequestContext,
+  54  |   requesterToken: string,
+  55  |   label: string,
+  56  | ): Promise<any> {
+  57  |   const response = await request.post('/task-requester', {
+  58  |     headers: {
+  59  |       Authorization: `Bearer ${requesterToken}`,
+  60  |     },
+  61  |     multipart: {
+  62  |       data: JSON.stringify({
+  63  |         requesterWebsiteId: MARKETPLACE_E2E_IDS.requesterWebsiteId,
+  64  |         projectTitle: `${label} ${Date.now()}`,
+  65  |         targetUrl: `https://requester-brand-e2e.test/${Date.now()}`,
+  66  |         anchorText: 'marketplace opportunity test',
+  67  |         placementGuidelines:
+  68  |           'Deterministic E2E task used to verify marketplace matching.',
+  69  |         placementType: 'GUEST_POST',
+  70  |         linkAttribute: 'DOFOLLOW',
+  71  |         requestedDeadlineDays: 7,
+  72  |         walletType: 'SUBSCRIPTION',
+  73  |       }),
+  74  |     },
+  75  |   });
+  76  | 
+  77  |   const rawBody = await response.text();
+  78  | 
+  79  |   expect(
+  80  |     response.ok(),
+  81  |     `${label} creation failed with HTTP ${response.status()}: ${rawBody.slice(0, 1000)}`,
+  82  |   ).toBeTruthy();
+  83  | 
+  84  |   let body: any;
+  85  | 
+  86  |   try {
+  87  |     body = JSON.parse(rawBody);
+  88  |   } catch {
+  89  |     throw new Error(
+  90  |       `${label} creation returned non-JSON content: ${rawBody.slice(0, 1000)}`,
+  91  |     );
+  92  |   }
+  93  | 
+  94  |   const task = body?.data ?? body;
+  95  | 
+  96  |   if (typeof task?.id !== 'string' || task.id.length === 0) {
+  97  |     throw new Error(
+  98  |       `${label} creation response did not contain a task ID: ${rawBody.slice(0, 1000)}`,
+  99  |     );
+  100 |   }
+  101 | 
+  102 |   expect(task.lifecycleStatus).toBe('OPEN');
+  103 | 
+  104 |   return task;
+  105 | }
+  106 | 
+  107 | function extractOpportunityItems(body: any): any[] {
+  108 |   const candidates = [
+  109 |     body?.data?.items,
+  110 |     body?.data?.data?.items,
+  111 |     body?.data?.data,
+  112 |     body?.data,
+  113 |     body?.items,
+  114 |   ];
+  115 | 
+  116 |   return candidates.find(Array.isArray) ?? [];
+  117 | }
+  118 | 
+  119 | function extractOpportunityAvailability(body: any): any {
+  120 |   return (
+  121 |     body?.data?.availability ??
+  122 |     body?.data?.data?.availability ??
+  123 |     body?.availability ??
+  124 |     null
+  125 |   );
+  126 | }
+  127 | 
+  128 | interface PasswordLoginWorkflowOptions {
+  129 |   testId: string;
+```
+--- FILE: test-results/marketplace-backend.log ---
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[NestFactory] [39m[32mStarting Nest application...[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[InstanceLoader] [39m[32mPrismaModule dependencies initialized[39m[38;5;3m +33ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[InstanceLoader] [39m[32mBullMQModule dependencies initialized[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[InstanceLoader] [39m[32mPassportModule dependencies initialized[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[InstanceLoader] [39m[32mConfigHostModule dependencies initialized[39m[38;5;3m +13ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[InstanceLoader] [39m[32mAdminModule dependencies initialized[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[InstanceLoader] [39m[32mDiscoveryModule dependencies initialized[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[InstanceLoader] [39m[32mTaskFlowModule dependencies initialized[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[InstanceLoader] [39m[32mAppModule dependencies initialized[39m[38;5;3m +15ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[InstanceLoader] [39m[32mSubscriptionPlanModule dependencies initialized[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[InstanceLoader] [39m[32mSubscriptionModule dependencies initialized[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[InstanceLoader] [39m[32mConfigModule dependencies initialized[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[InstanceLoader] [39m[32mConfigModule dependencies initialized[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[InstanceLoader] [39m[32mScheduleModule dependencies initialized[39m[38;5;3m +1ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[InstanceLoader] [39m[32mUploadFileModule dependencies initialized[39m[38;5;3m +1ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[InstanceLoader] [39m[32mMailModule dependencies initialized[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[InstanceLoader] [39m[32mCreditCoreModule dependencies initialized[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[InstanceLoader] [39m[32mRedisModule dependencies initialized[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[InstanceLoader] [39m[32mBullModule dependencies initialized[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[InstanceLoader] [39m[32mUserSubscriptionPlanModule dependencies initialized[39m[38;5;3m +1ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[InstanceLoader] [39m[32mCacheModule dependencies initialized[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[InstanceLoader] [39m[32mBullModule dependencies initialized[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[InstanceLoader] [39m[32mJwtModule dependencies initialized[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[InstanceLoader] [39m[32mUploadS3Module dependencies initialized[39m[38;5;3m +4ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[InstanceLoader] [39m[32mStripeWebhookModule dependencies initialized[39m[38;5;3m +1ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[InstanceLoader] [39m[32mBullModule dependencies initialized[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[InstanceLoader] [39m[32mBullModule dependencies initialized[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[InstanceLoader] [39m[32mBullModule dependencies initialized[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[InstanceLoader] [39m[32mBullModule dependencies initialized[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[InstanceLoader] [39m[32mBullModule dependencies initialized[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[InstanceLoader] [39m[32mCreditTaskModule dependencies initialized[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[InstanceLoader] [39m[32mProviderDashboardModule dependencies initialized[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[InstanceLoader] [39m[32mRequesterDashboardModule dependencies initialized[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[InstanceLoader] [39m[32mAdminCreditModule dependencies initialized[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[InstanceLoader] [39m[32mAdminComplianceModule dependencies initialized[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[InstanceLoader] [39m[32mAdminReferralModule dependencies initialized[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[InstanceLoader] [39m[32mTaskModule dependencies initialized[39m[38;5;3m +1ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[InstanceLoader] [39m[32mAdminManualMatchQueueModule dependencies initialized[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[InstanceLoader] [39m[32mAdminSubscriptionPlanModule dependencies initialized[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[InstanceLoader] [39m[32mLegalDocModule dependencies initialized[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[InstanceLoader] [39m[32mAdminMarketplaceVisibilityModule dependencies initialized[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[InstanceLoader] [39m[32mAdminMarketplaceOverrideModule dependencies initialized[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[InstanceLoader] [39m[32mAdminNicheCapModule dependencies initialized[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[InstanceLoader] [39m[32mAdminDomainPairInspectionModule dependencies initialized[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[InstanceLoader] [39m[32mReferralRewardConfigModule dependencies initialized[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[InstanceLoader] [39m[32mPlatformFeatureToggleModule dependencies initialized[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[InstanceLoader] [39m[32mAdminTaxonomyModule dependencies initialized[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[InstanceLoader] [39m[32mTaskNotificationModule dependencies initialized[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[InstanceLoader] [39m[32mCreditModule dependencies initialized[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[InstanceLoader] [39m[32mAdminSubscriptionModule dependencies initialized[39m[38;5;3m +1ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[InstanceLoader] [39m[32mPublisherModule dependencies initialized[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[InstanceLoader] [39m[32mPurchasedCreditModule dependencies initialized[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[InstanceLoader] [39m[32mSubscriptionCreditModule dependencies initialized[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[InstanceLoader] [39m[32mVisibilityCreditModule dependencies initialized[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[InstanceLoader] [39m[32mWebsiteCreditModule dependencies initialized[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[InstanceLoader] [39m[32mAdminDashboardModule dependencies initialized[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[InstanceLoader] [39m[32mWebsiteVerificationModule dependencies initialized[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[InstanceLoader] [39m[32mWebsiteVerificationAdminModule dependencies initialized[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[InstanceLoader] [39m[32mReferrerModule dependencies initialized[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[InstanceLoader] [39m[32mUserSubscriptionModule dependencies initialized[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[InstanceLoader] [39m[32mMarketplaceMaintenanceModule dependencies initialized[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[InstanceLoader] [39m[32mMarketplaceEngineModule dependencies initialized[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[InstanceLoader] [39m[32mUserModule dependencies initialized[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[InstanceLoader] [39m[32mAdminMarketplaceConfigModule dependencies initialized[39m[38;5;3m +1ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[InstanceLoader] [39m[32mAdminMarketplaceModeModule dependencies initialized[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[InstanceLoader] [39m[32mNotificationModule dependencies initialized[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[InstanceLoader] [39m[32mAdminUserModule dependencies initialized[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[InstanceLoader] [39m[32mAdminWebsiteStatusModule dependencies initialized[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[InstanceLoader] [39m[32mMessagingModule dependencies initialized[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[InstanceLoader] [39m[32mAdminAnalyticsModule dependencies initialized[39m[38;5;3m +1ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[InstanceLoader] [39m[32mAuthModule dependencies initialized[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[InstanceLoader] [39m[32mDisputeModule dependencies initialized[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[InstanceLoader] [39m[32mProviderTaskModule dependencies initialized[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[InstanceLoader] [39m[32mWebsiteModule dependencies initialized[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[InstanceLoader] [39m[32mAdminTaskModule dependencies initialized[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[InstanceLoader] [39m[32mTaskRequesterModule dependencies initialized[39m[38;5;3m +0ms[39m
+[33m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [33m   WARN[39m [33mDuplicate DTO detected: "UpdateNotificationPreferencesDto" is defined multiple times with different schemas.
+Consider using unique class names or applying @ApiExtraModels() decorator with custom schema names.
+Note: This will throw an error in the next major version.[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[WebSocketsController] [39m[32mMessagingGateway subscribed to the "message" message[39m[38;5;3m +42ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RoutesResolver] [39m[32mAppController {/}:[39m[38;5;3m +2ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/, GET} route[39m[38;5;3m +1ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RoutesResolver] [39m[32mUserController {/user}:[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/user/update-profile, PATCH} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/user/update-notification-preferences, PATCH} route[39m[38;5;3m +1ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/user/update-task-defaults, PATCH} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/user/export-data, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/user/delete-myself-account, DELETE} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/user/:id, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RoutesResolver] [39m[32mMessagingController {/messaging}:[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/messaging, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/messaging/chat/:recipientId, GET} route[39m[38;5;3m +1ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/messaging/admin/chat, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/messaging/send, POST} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/messaging/delete/:messageId, DELETE} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/messaging/messages/:messageId/report, POST} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/messaging/admin/registry, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/messaging/admin/registry/:id/evidence-pdf, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/messaging/admin/registry/:id/status, PATCH} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/messaging/admin/message-reports, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/messaging/admin/message-reports/:id, DELETE} route[39m[38;5;3m +1ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/messaging/admin/message-reports/:id/review, PATCH} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RoutesResolver] [39m[32mAuthController {/auth}:[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/auth/register, POST} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/auth/verify-register-otp, POST} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/auth/login, POST} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/auth/me, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/auth/dashboard-statics, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/auth/admin-create-user, POST} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/auth/resend-register-otp, POST} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/auth/change-password, PATCH} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/auth/forgotten-password, POST} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/auth/verify-forgotten-password-otp, POST} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/auth/temp-password-reset, POST} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/auth/logout, POST} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/auth/logout-all, POST} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/auth/sessions, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/auth/sessions/:sessionId, DELETE} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/auth/google, GET} route[39m[38;5;3m +1ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/auth/google/callback, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RoutesResolver] [39m[32mWebsiteController {/website}:[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/website, POST} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/website, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/website/my-websites, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/website/:id/lock, PATCH} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/website/:id/flag, PATCH} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/website/:id/trust, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/website/:id, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/website/:id, PATCH} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/website/:id, DELETE} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RoutesResolver] [39m[32mTaskRequesterController {/task-requester}:[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/task-requester/moz-stats, POST} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/task-requester, POST} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/task-requester/my-tasks, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/task-requester/:taskId/applicants, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/task-requester/:taskId/select-provider, PATCH} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/task-requester/:taskId/cancel, PATCH} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/task-requester/:taskId/review, PATCH} route[39m[38;5;3m +1ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/task-requester/:taskId, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/task-requester/:taskId/timeline, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/task-requester/:taskId/deadline, PATCH} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/task-requester/:taskId/extend-deadline, POST} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/task-requester/:taskId/deadline-extension-requests/:requestId/respond, PATCH} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/task-requester/provider-trust/:providerWebsiteId, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/task-requester/:taskId/quality-rubric, POST} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RoutesResolver] [39m[32mCreditController {/credits}:[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/credits/admin/dashboard, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/credits/me, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/credits/dashboard/summary, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/credits/master, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/credits/master/statement, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/credits/statement, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/credits/earned, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RoutesResolver] [39m[32mReferrerController {/credits/referrers}:[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/credits/referrers/summary, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/credits/referrers/progress, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RoutesResolver] [39m[32mReferralCreditController {/credits/referral}:[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/credits/referral/allocate, POST} route[39m[38;5;3m +1ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RoutesResolver] [39m[32mCreditTaskController {/credits/tasks}:[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/credits/tasks/deduct, POST} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/credits/tasks/refund, POST} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/credits/tasks/reward-provider, POST} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RoutesResolver] [39m[32mPurchasedCreditController {/credits/purchased}:[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/credits/purchased/allocate, POST} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/credits/purchased/buy, POST} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/credits/purchased/checkout-success, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/credits/purchased/webhook, POST} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RoutesResolver] [39m[32mSubscriptionCreditController {/credits/subscription}:[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/credits/subscription, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/credits/subscription/allocate, POST} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RoutesResolver] [39m[32mVisibilityCreditController {/credits/visibility}:[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/credits/visibility/me, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/credits/visibility/statement, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/credits/visibility/buy, POST} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/credits/visibility/allocate, POST} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/credits/visibility/checkout-success, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/credits/visibility/webhook, POST} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RoutesResolver] [39m[32mWebsiteCreditController {/credits/websites}:[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/credits/websites/:websiteId/summary, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/credits/websites/:websiteId/wallet, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/credits/websites/:websiteId/statement, GET} route[39m[38;5;3m +1ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RoutesResolver] [39m[32mNotificationController {/notifications}:[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/notifications, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/notifications/unread-count, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/notifications/:id/read, PATCH} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/notifications/read-all, PATCH} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/notifications/preferences, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/notifications/preferences, PATCH} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RoutesResolver] [39m[32mAdminNotificationController {/admin/notifications}:[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/admin/notifications, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/admin/notifications/unread-count, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/admin/notifications/:id/read, PATCH} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/admin/notifications/read-all, PATCH} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/admin/notifications/send, POST} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/admin/notifications/broadcast, POST} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RoutesResolver] [39m[32mDisputeController {/}:[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/tasks/:taskId/disputes, POST} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/disputes, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/admin/disputes/:id/resolve, POST} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RoutesResolver] [39m[32mAdminUserController {/admin-user}:[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/admin-user/block-user/:userId, PATCH} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/admin-user/suspend-user/:userId, PATCH} route[39m[38;5;3m +1ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/admin-user/reactivate-user/:userId, PATCH} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/admin-user/admin/delete-user/:id, DELETE} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/admin-user/change-role/:id, PATCH} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/admin-user/registry, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/admin-user/registry/:userId, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/admin-user/registry/:userId/suspend, POST} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/admin-user/registry/:userId/ban, POST} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/admin-user/registry/:userId/reset-password, POST} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/admin-user/registry/:userId/force-logout, POST} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/admin-user/registry/:userId/governance-notes, POST} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/admin-user, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/admin-user/force-logout/:userId, PATCH} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RoutesResolver] [39m[32mTaskController {/task}:[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/task/:id/deadline-history, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RoutesResolver] [39m[32mAdminManualMatchQueueController {/admin/manual-match-queue}:[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/admin/manual-match-queue, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/admin/manual-match-queue, POST} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/admin/manual-match-queue/:id/resolve, POST} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RoutesResolver] [39m[32mAdminTaskController {/admin-task}:[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/admin-task/dashboard/oversight, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/admin-task/dashboard/lifecycle, GET} route[39m[38;5;3m +1ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/admin-task/dashboard/lifecycle-panel, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/admin-task/all, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/admin-task/:id, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/admin-task/:id/action, POST} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RoutesResolver] [39m[32mProviderTaskController {/provider-task}:[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/provider-task/opportunities, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/provider-task/tasks, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/provider-task/provider/:id, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/provider-task/:id/apply, POST} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/provider-task/:id/deadline-extension-request, POST} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/provider-task/:id/start-work, PATCH} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/provider-task/:id/respond-cancel-request, PATCH} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/provider-task/:id/submit, PATCH} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/provider-task/:id/resubmit, PATCH} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/provider-task/deadline-status, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/provider-task/match-history, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RoutesResolver] [39m[32mAdminSubscriptionPlanController {/admin-subscription-plan}:[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/admin-subscription-plan, POST} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/admin-subscription-plan/all, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/admin-subscription-plan/make-plan-inactive, PATCH} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/admin-subscription-plan/:id, PATCH} route[39m[38;5;3m +1ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RoutesResolver] [39m[32mSubscriptionPlanController {/subscription-plan}:[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RoutesResolver] [39m[32mUserSubscriptionPlanController {/user-subscription-plan}:[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/user-subscription-plan/all, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RoutesResolver] [39m[32mSubscriptionController {/subscription}:[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RoutesResolver] [39m[32mUserSubscriptionController {/user-subscription}:[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/user-subscription/my-active-subscription, GET} route[39m[38;5;3m +3ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/user-subscription/checkout-success, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/user-subscription/my-subscription-history, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/user-subscription/webhook, POST} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/user-subscription/checkout, POST} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/user-subscription/cancel, PATCH} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RoutesResolver] [39m[32mAdminSubscriptionController {/admin-subscription}:[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/admin-subscription/all, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RoutesResolver] [39m[32mWebsiteVerificationController {/website-verification}:[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/website-verification/screenshot/request, POST} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/website-verification/details/:id, GET} route[39m[38;5;3m +0ms[39m
+
+=== TRACE ARCHIVES ===
+
+--- TRACE: test-results/marketplace-algorithm.api--4aaa6-05-Admin-Creates-Fixed-User-api/trace.zip ---
+Archive:  test-results/marketplace-algorithm.api--4aaa6-05-Admin-Creates-Fixed-User-api/trace.zip
+  Length      Date    Time    Name
+---------  ---------- -----   ----
+    28674  07-22-2026 16:37   resources/src@d07ae8f3906470251d6676b17f760cca9254eb4c.txt
+     5253  07-22-2026 16:37   resources/1c6081a86b9f49a7b407245e950fd300b5c1851d
+    31039  07-22-2026 16:37   test.trace
+    13983  07-22-2026 16:37   1-trace.trace
+     8722  07-22-2026 16:37   1-trace.network
+      120  07-22-2026 16:37   resources/df39ade27d39300e64bfb14a3a091542dbde0bdb.json
+       59  07-22-2026 16:37   resources/33e8b74fa75f5a240049d461c4ee91b1f0f686c3.json
+       65  07-22-2026 16:37   resources/9b06b1098840badf6a7af533e67d94bded72c4d9.json
+       61  07-22-2026 16:37   resources/c602802934aa02fd50000002a7a451e5ed7f2115.json
+      402  07-22-2026 16:37   resources/5763ba3d7b52bb11b8115b93b54ddf01b2a4eee9.json
+      969  07-22-2026 16:37   resources/bfdcb7324934a440bd11c9db6dff840d0212251b.json
+       67  07-22-2026 16:37   resources/6294c6ffd0e2d74dad251b63da3ccba8d6d814d9.json
+       66  07-22-2026 16:37   resources/2c4599ea63c58cfd3b74f6ae0c4f0e59c91bb731.json
+      300  07-22-2026 16:37   1-trace.stacks
+     7400  07-22-2026 16:37   0-trace.trace
+     4777  07-22-2026 16:37   0-trace.network
+       65  07-22-2026 16:37   resources/43d1eafdceff1ed00dfcf7081a290652a9907877.json
+      406  07-22-2026 16:37   resources/6f7d10e895db743f143d92276b8f7929f0cadcaa.json
+       71  07-22-2026 16:37   resources/2d870665c3ee9a9c31e2d0bfff94cc9e76d84a02.json
+      414  07-22-2026 16:37   resources/4a7f182846e2f2cd0d6d764754cb6e301bf55ca8.json
+       75  07-22-2026 16:37   resources/123e1be6997df8c23328ecb7a8465f4fc907660e.json
+      419  07-22-2026 16:37   resources/31b2dc2cd642edba18f878ebfe8a4e82e59a19ed.json
+      279  07-22-2026 16:37   0-trace.stacks
+---------                     -------
+   103686                     23 files
+
+=== BACKEND LOG TAIL ===
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/credits/purchased/buy, POST} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/credits/purchased/checkout-success, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/credits/purchased/webhook, POST} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RoutesResolver] [39m[32mSubscriptionCreditController {/credits/subscription}:[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/credits/subscription, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/credits/subscription/allocate, POST} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RoutesResolver] [39m[32mVisibilityCreditController {/credits/visibility}:[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/credits/visibility/me, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/credits/visibility/statement, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/credits/visibility/buy, POST} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/credits/visibility/allocate, POST} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/credits/visibility/checkout-success, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/credits/visibility/webhook, POST} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RoutesResolver] [39m[32mWebsiteCreditController {/credits/websites}:[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/credits/websites/:websiteId/summary, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/credits/websites/:websiteId/wallet, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/credits/websites/:websiteId/statement, GET} route[39m[38;5;3m +1ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RoutesResolver] [39m[32mNotificationController {/notifications}:[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/notifications, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/notifications/unread-count, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/notifications/:id/read, PATCH} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/notifications/read-all, PATCH} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/notifications/preferences, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/notifications/preferences, PATCH} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RoutesResolver] [39m[32mAdminNotificationController {/admin/notifications}:[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/admin/notifications, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/admin/notifications/unread-count, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/admin/notifications/:id/read, PATCH} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/admin/notifications/read-all, PATCH} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/admin/notifications/send, POST} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/admin/notifications/broadcast, POST} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RoutesResolver] [39m[32mDisputeController {/}:[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/tasks/:taskId/disputes, POST} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/disputes, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/admin/disputes/:id/resolve, POST} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RoutesResolver] [39m[32mAdminUserController {/admin-user}:[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/admin-user/block-user/:userId, PATCH} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/admin-user/suspend-user/:userId, PATCH} route[39m[38;5;3m +1ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/admin-user/reactivate-user/:userId, PATCH} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/admin-user/admin/delete-user/:id, DELETE} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/admin-user/change-role/:id, PATCH} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/admin-user/registry, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/admin-user/registry/:userId, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/admin-user/registry/:userId/suspend, POST} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/admin-user/registry/:userId/ban, POST} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/admin-user/registry/:userId/reset-password, POST} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/admin-user/registry/:userId/force-logout, POST} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/admin-user/registry/:userId/governance-notes, POST} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/admin-user, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/admin-user/force-logout/:userId, PATCH} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RoutesResolver] [39m[32mTaskController {/task}:[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/task/:id/deadline-history, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RoutesResolver] [39m[32mAdminManualMatchQueueController {/admin/manual-match-queue}:[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/admin/manual-match-queue, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/admin/manual-match-queue, POST} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/admin/manual-match-queue/:id/resolve, POST} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RoutesResolver] [39m[32mAdminTaskController {/admin-task}:[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/admin-task/dashboard/oversight, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/admin-task/dashboard/lifecycle, GET} route[39m[38;5;3m +1ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/admin-task/dashboard/lifecycle-panel, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/admin-task/all, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/admin-task/:id, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/admin-task/:id/action, POST} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RoutesResolver] [39m[32mProviderTaskController {/provider-task}:[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/provider-task/opportunities, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/provider-task/tasks, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/provider-task/provider/:id, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/provider-task/:id/apply, POST} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/provider-task/:id/deadline-extension-request, POST} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/provider-task/:id/start-work, PATCH} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/provider-task/:id/respond-cancel-request, PATCH} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/provider-task/:id/submit, PATCH} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/provider-task/:id/resubmit, PATCH} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/provider-task/deadline-status, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/provider-task/match-history, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RoutesResolver] [39m[32mAdminSubscriptionPlanController {/admin-subscription-plan}:[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/admin-subscription-plan, POST} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/admin-subscription-plan/all, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/admin-subscription-plan/make-plan-inactive, PATCH} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/admin-subscription-plan/:id, PATCH} route[39m[38;5;3m +1ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RoutesResolver] [39m[32mSubscriptionPlanController {/subscription-plan}:[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RoutesResolver] [39m[32mUserSubscriptionPlanController {/user-subscription-plan}:[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/user-subscription-plan/all, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RoutesResolver] [39m[32mSubscriptionController {/subscription}:[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RoutesResolver] [39m[32mUserSubscriptionController {/user-subscription}:[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/user-subscription/my-active-subscription, GET} route[39m[38;5;3m +3ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/user-subscription/checkout-success, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/user-subscription/my-subscription-history, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/user-subscription/webhook, POST} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/user-subscription/checkout, POST} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/user-subscription/cancel, PATCH} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RoutesResolver] [39m[32mAdminSubscriptionController {/admin-subscription}:[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/admin-subscription/all, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RoutesResolver] [39m[32mWebsiteVerificationController {/website-verification}:[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/website-verification/screenshot/request, POST} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/website-verification/details/:id, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/website-verification/my-requests, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/website-verification/meta-tags, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/website-verification/meta-tag/request/:websiteId, POST} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/website-verification/dns/request/:websiteId, POST} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/website-verification/manual-review/request/:websiteId, POST} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RoutesResolver] [39m[32mWebsiteVerificationAdminController {/website-verification-admin}:[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/website-verification-admin/screenshot/approve, PATCH} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/website-verification-admin/screenshot/reject, PATCH} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/website-verification-admin/approve, PATCH} route[39m[38;5;3m +1ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/website-verification-admin/reject, PATCH} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/website-verification-admin/pending, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/website-verification-admin/details/:id, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/website-verification-admin/meta-tag, POST} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/website-verification-admin/meta-tag, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/website-verification-admin/websites/:websiteId/force-reverification, PATCH} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RoutesResolver] [39m[32mLegalDocController {/legal-docs}:[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/legal-docs, POST} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/legal-docs/types/:type/accept, POST} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/legal-docs/versions/:id/activate, PATCH} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/legal-docs/versions/:id, DELETE} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/legal-docs/versions/:id, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/legal-docs/documents/:id, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/legal-docs, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/legal-docs/me, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RoutesResolver] [39m[32mUploadS3Controller {/upload-s3}:[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/upload-s3/presign, POST} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RoutesResolver] [39m[32mStripeWebhookController {/stripe}:[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/stripe/webhook, POST} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RoutesResolver] [39m[32mPublisherController {/publisher}:[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/publisher, POST} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/publisher, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/publisher/:userId, GET} route[39m[38;5;3m +1ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/publisher, PATCH} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RoutesResolver] [39m[32mProviderDashboardController {/provider/dashboard}:[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/provider/dashboard/summary, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/provider/dashboard/task-control, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/provider/dashboard/activity, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RoutesResolver] [39m[32mRequesterDashboardController {/requester/dashboard}:[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/requester/dashboard/summary, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RoutesResolver] [39m[32mAdminController {/admin}:[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RoutesResolver] [39m[32mAdminDashboardController {/admin/dashboard}:[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/admin/dashboard/overview, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/admin/dashboard/marketplace/health, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RoutesResolver] [39m[32mAdminCreditController {/admin/credits}:[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/admin/credits/websites/:websiteId/task-credits, POST} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/admin/credits/websites/:websiteId/visibility-credits, POST} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/admin/credits/governance-summary, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/admin/credits/websites/:websiteId/task-credits/remove, POST} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/admin/credits/websites/:websiteId/wallet-lock, PATCH} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/admin/credits/websites/:websiteId/details, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RoutesResolver] [39m[32mAdminComplianceController {/admin/dashboard/compliance}:[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/admin/dashboard/compliance/consents, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/admin/dashboard/compliance/governance-records, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/admin/dashboard/compliance/abuse-reports, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/admin/dashboard/compliance/task-disputes, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/admin/dashboard/compliance/financial-records, GET} route[39m[38;5;3m +1ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RoutesResolver] [39m[32mAdminAnalyticsController {/admin/analytics}:[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/admin/analytics/marketplace-liquidity, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/admin/analytics/notifications/metrics, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/admin/analytics/domain-pairs/:pairKey, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/admin/analytics/pattern-flags, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/admin/analytics/pattern-flags/:id/resolve, PATCH} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/admin/analytics/overview, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/admin/analytics/report-registry, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/admin/analytics/export/all/pdf, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/admin/analytics/export/all/csv, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/admin/analytics/saved-reports/:id/export/pdf, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/admin/analytics/saved-reports/:id/export/csv, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/admin/analytics/export/:reportType/pdf, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/admin/analytics/export/:reportType/csv, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/admin/analytics/saved-reports, POST} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/admin/analytics/saved-reports, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/admin/analytics/saved-reports/:id/regenerate, POST} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/admin/analytics/saved-reports/:id, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/admin/analytics/saved-reports/:id, PATCH} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/admin/analytics/saved-reports/:id, DELETE} route[39m[38;5;3m +1ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/admin/analytics/reports/:reportType, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/admin/analytics/marketplace, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/admin/analytics/domain-pairs, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RoutesResolver] [39m[32mAdminReferralController {/admin/referrals}:[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/admin/referrals/registry, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/admin/referrals/:referralId, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/admin/referrals/:referralId/approve-credit, POST} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/admin/referrals/:referralId/revoke-credit, POST} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/admin/referrals/:referralId/disable-entity-referrals, POST} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/admin/referrals/freeze, POST} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RoutesResolver] [39m[32mAdminMarketplaceVisibilityController {/admin/marketplace-visibility}:[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/admin/marketplace-visibility, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RoutesResolver] [39m[32mAdminMarketplaceConfigController {/admin/marketplace-config}:[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/admin/marketplace-config, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/admin/marketplace-config, PUT} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RoutesResolver] [39m[32mAdminMarketplaceModeController {/admin/marketplace-mode}:[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/admin/marketplace-mode, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/admin/marketplace-mode, PUT} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RoutesResolver] [39m[32mAdminMarketplaceOverrideController {/admin/marketplace-overrides}:[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/admin/marketplace-overrides, POST} route[39m[38;5;3m +1ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/admin/marketplace-overrides, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/admin/marketplace-overrides/:id, DELETE} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RoutesResolver] [39m[32mAdminWebsiteStatusController {/admin/website-status}:[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/admin/website-status, POST} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/admin/website-status/:websiteId/tier-limits, PATCH} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/admin/website-status/:websiteId/quality-metrics, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/admin/website-status/:websiteId/quality-history, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/admin/website-status/:websiteId/reset-quality-score, POST} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/admin/website-status/:websiteId/recompute, POST} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/admin/website-status/:websiteId/quality-trend, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RoutesResolver] [39m[32mAdminNicheCapController {/admin/niche-caps}:[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/admin/niche-caps, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/admin/niche-caps, POST} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/admin/niche-caps/:id, PATCH} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/admin/niche-caps/:id, DELETE} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RoutesResolver] [39m[32mAdminDomainPairInspectionController {/admin/domain-pair-inspection}:[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/admin/domain-pair-inspection, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RoutesResolver] [39m[32mReferralRewardConfigController {/admin/referral-reward-config}:[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/admin/referral-reward-config, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/admin/referral-reward-config, PATCH} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RoutesResolver] [39m[32mPlatformFeatureToggleController {/admin/platform-feature-toggles}:[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/admin/platform-feature-toggles, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/admin/platform-feature-toggles, PATCH} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RoutesResolver] [39m[32mAdminTaxonomyController {/admin/taxonomy}:[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/admin/taxonomy/categories, POST} route[39m[38;5;3m +1ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/admin/taxonomy/categories, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/admin/taxonomy/categories/:id, PATCH} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/admin/taxonomy/tags, POST} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/admin/taxonomy/tags, GET} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/admin/taxonomy/tags/:id, PATCH} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RouterExplorer] [39m[32mMapped {/admin/taxonomy/categories/:id/relations, POST} route[39m[38;5;3m +0ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[NotificationPubSubService] [39m[32mNotification publisher Redis connected[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[NotificationPubSubService] [39m[32mNotification subscriber Redis connected[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[MessagingPubSubService] [39m[32mMessaging publisher Redis connected[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[MessagingPubSubService] [39m[32mMessaging subscriber Redis connected[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[NotificationPubSubService] [39m[32mNotification publisher Redis ready[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[MessagingPubSubService] [39m[32mMessaging publisher Redis ready[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[MessagingPubSubService] [39m[32mMessaging subscriber Redis ready[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[NotificationPubSubService] [39m[32mNotification subscriber Redis ready[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[RootDomainNormalizerService] [39m[32mRoot-domain suffix cache warmed from PublicSuffixList.[39m
+Redis client connected
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[MarketplaceMaintenanceModule] [39m[32mRegistering repeatable marketplace maintenance jobs...[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[MarketplaceMaintenanceWorker] [39m[32mProcessing maintenance job: marketplace-maintenance:maintain-visibility[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[MarketplaceMaintenanceWorker] [39m[32mCompleted maintenance job: marketplace-maintenance:maintain-visibility in 15ms[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[MarketplaceMaintenanceModule] [39m[32mSuccessfully registered all marketplace maintenance repeatable jobs.[39m
+[32m[Nest] 43700  - [39m07/22/2026, 4:37:00 PM [32m    LOG[39m [38;5;3m[NestApplication] [39m[32mNest application successfully started[39m[38;5;3m +1ms[39m
+Application is running on: Port 5001
+API documentation available at: http://localhost:5001/api/docs
+
+=== PLAYWRIGHT REPORT FAILURE TEXT ===

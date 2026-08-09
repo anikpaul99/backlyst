@@ -1,0 +1,971 @@
+=== REPOSITORY GUARD ===
+BRANCH=fix/prisma-migration-history
+HEAD=326fda43996b07cd9d7563cb1922426f1496cedd
+STAGED_FILES=0
+
+=== VALIDATION PIPE BOOTSTRAP INVENTORY ===
+src/main.ts-1-import { WsAdapter } from '@nestjs/platform-ws';
+src/main.ts:2:import { ValidationPipe, INestApplication } from '@nestjs/common';
+src/main.ts-3-import { NestFactory } from '@nestjs/core';
+src/main.ts-4-import { GlobalExceptionFilter } from 'src/common/filters/global-exception.filter';
+src/main.ts-5-import { AppModule } from './app.module';
+src/main.ts-6-import { setupSwagger } from './config/swagger.config';
+src/main.ts-7-import { NestExpressApplication } from '@nestjs/platform-express';
+src/main.ts-8-
+src/main.ts-9-export async function createNestApp(): Promise<INestApplication> {
+src/main.ts-10-  const app = await NestFactory.create<NestExpressApplication>(AppModule, {
+src/main.ts-11-    rawBody: true,
+src/main.ts-12-  });
+src/main.ts-13-
+src/main.ts-14-  app.useWebSocketAdapter(new WsAdapter(app));
+src/main.ts-15-  app.useGlobalFilters(new GlobalExceptionFilter());
+src/main.ts-16-  app.set('trust proxy', true); // for ip address retrieval behind proxies/load balancers
+src/main.ts-17-
+src/main.ts:18:  app.useGlobalPipes(
+src/main.ts:19:    new ValidationPipe({
+src/main.ts-20-      transform: true,
+src/main.ts:21:      whitelist: true,
+src/main.ts:22:      // forbidNonWhitelisted: true,
+src/main.ts:23:      transformOptions: {
+src/main.ts:24:        enableImplicitConversion: true,
+src/main.ts-25-      },
+src/main.ts-26-    }),
+src/main.ts-27-  );
+src/main.ts-28-
+src/main.ts-29-  app.enableCors({
+src/main.ts-30-    origin: [
+src/main.ts-31-      'http://localhost:5173',
+src/main.ts-32-      'http://localhost:5174',
+src/main.ts-33-      'http://localhost:5175',
+src/main.ts-34-      'http://localhost:5176',
+src/main.ts-35-      'http://localhost:3000',
+src/main.ts-36-      'https://backlyst-admin.vercel.app',
+src/main.ts-37-      'https://backlyst-frontend.vercel.app',
+src/main.ts-38-      'https://backlystadmin.softvenceomegaforce.cloud',
+src/main.ts-39-      'https://backlystweb.softvenceomegaforce.cloud',
+src/main.ts-40-      'http://3.7.116.63/app',
+src/main.ts-41-    ],
+src/main.ts-42-  });
+
+=== SCREENSHOT CONTROLLER AND DTO ===
+     1	import {
+     2	  Body,
+     3	  Controller,
+     4	  DefaultValuePipe,
+     5	  Get,
+     6	  Param,
+     7	  ParseIntPipe,
+     8	  Post,
+     9	  Query,
+    10	} from '@nestjs/common';
+    11	import { WebsiteVerificationService } from './website-verification.service';
+    12	import { VerifyWebsiteByScreenshotDto } from './dto/website-verification.dto';
+    13	import { CurrentUser } from 'src/common/decorator/current-user.decorator';
+    14	import {
+    15	  ApiBearerAuth,
+    16	  ApiOperation,
+    17	  ApiParam,
+    18	  ApiQuery,
+    19	  ApiTags,
+    20	} from '@nestjs/swagger';
+    21	import { UserGuard } from 'src/common/guards/auth/user.guard';
+    22	import {
+    23	  WebsiteVerificationStatus,
+    24	  WebsiteVerificationType,
+    25	} from '@prisma/client';
+    26	import { Public } from 'src/common/decorator/public.decorator';
+    27	import { WebsiteVerificationMetaService } from './website-verification-meta.service';
+    28	import { WebsiteVerificationDnsService } from './website-verification-dns.service';
+    29	import { ACCESS_TOKEN } from 'src/common/constants/auth.constants';
+    30	
+    31	@ApiTags('Website Verification')
+    32	@Controller('website-verification')
+    33	@UserGuard()
+    34	@ApiBearerAuth(ACCESS_TOKEN)
+    35	export class WebsiteVerificationController {
+    36	  constructor(
+    37	    private readonly websiteVerificationService: WebsiteVerificationService,
+    38	    private readonly metaVerification: WebsiteVerificationMetaService,
+    39	    private readonly dnsVerification: WebsiteVerificationDnsService,
+    40	  ) {}
+    41	
+    42	  @Post('screenshot/request')
+    43	  @ApiOperation({
+    44	    summary: 'Request website verification via screenshot',
+    45	    description:
+    46	      'Submit an already-uploaded screenshot S3 key showing ownership of the website. This request will be reviewed manually by admin.',
+    47	  })
+    48	  async requestScreenshotVerification(
+    49	    @Body() payload: VerifyWebsiteByScreenshotDto,
+    50	    @CurrentUser('id') userId: string,
+    51	  ) {
+    52	    return this.websiteVerificationService.requestScreenshotVerification(
+    53	      userId,
+    54	      payload,
+    55	    );
+    56	  }
+    57	
+    58	  @Get('details/:id')
+    59	  @ApiOperation({
+    60	    summary: 'Get verification request details by ID',
+    61	    description:
+    62	      'Get details of a specific website verification request by its unique ID.',
+    63	  })
+    64	  @ApiParam({
+    65	    name: 'id',
+    66	    type: String,
+    67	    description: 'Unique ID of the website verification request',
+    68	    example: 'c1f7b9c2-1234-4abc-9f12-abcdef123456',
+    69	  })
+    70	  async seeWebsiteVerificationRequest(
+    71	    @CurrentUser('id') userId: string,
+    72	    @Param('id') id: string,
+    73	  ) {
+    74	    return this.websiteVerificationService.seeVerificationDetails(id, userId);
+    75	  }
+    76	
+    77	  @Get('my-requests')
+    78	  @ApiOperation({
+    79	    summary: 'Get my website verification requests',
+    80	    description:
+    81	      'Get a list of website verification requests made by the authenticated user with optional filters, search, and pagination.',
+    82	  })
+    83	  @ApiQuery({
+    84	    name: 'search',
+    85	    required: false,
+    86	    type: String,
+    87	  })
+    88	  @ApiQuery({
+    89	    name: 'page',
+    90	    required: false,
+    91	    type: Number,
+    92	    example: 1,
+    93	  })
+    94	  @ApiQuery({
+    95	    name: 'limit',
+    96	    required: false,
+    97	    type: Number,
+    98	    example: 10,
+    99	  })
+   100	  @ApiQuery({
+   101	    name: 'type',
+   102	    required: false,
+   103	    enum: WebsiteVerificationType,
+   104	  })
+   105	  @ApiQuery({
+
+     1	import { ApiProperty } from '@nestjs/swagger';
+     2	import { IsNotEmpty, IsString } from 'class-validator';
+     3	
+     4	export class VerifyWebsiteByScreenshotDto {
+     5	  @ApiProperty({
+     6	    example: '1234567890',
+     7	    description: 'Website ID to be verified',
+     8	  })
+     9	  @IsString()
+    10	  @IsNotEmpty()
+    11	  websiteId!: string;
+    12	
+    13	  @ApiProperty({
+    14	    example: 'website-verification/1719980000000-homepage.png',
+    15	    description: 'S3 object key of the uploaded verification screenshot.',
+    16	  })
+    17	  @IsString()
+    18	  @IsNotEmpty()
+    19	  screenshotImageKey!: string;
+    20	}
+
+=== PROVIDER OPPORTUNITY QUERY DTO ===
+     1	import { ApiPropertyOptional } from '@nestjs/swagger';
+     2	import { Type } from 'class-transformer';
+     3	import { IsInt, IsOptional, IsString, Max, Min } from 'class-validator';
+     4	
+     5	export class GetProviderOpportunitiesQueryDto {
+     6	  @ApiPropertyOptional({ description: 'Specific website ID to query opportunities for' })
+     7	  @IsOptional()
+     8	  @IsString()
+     9	  providerWebsiteId?: string;
+    10	
+    11	  @ApiPropertyOptional({ description: 'Filter by placement type', enum: ['BACKLINK_INSERTION', 'GUEST_POST', 'FLEXIBLE'] })
+    12	  @IsOptional()
+    13	  @IsString()
+    14	  placementType?: string;
+    15	
+    16	  @ApiPropertyOptional({ description: 'Filter by link attribute', enum: ['DOFOLLOW', 'NOFOLLOW', 'UGC', 'SPONSORED'] })
+    17	  @IsOptional()
+    18	  @IsString()
+    19	  linkAttribute?: string;
+    20	
+    21	  @ApiPropertyOptional({ description: 'Filter by status', enum: ['OPEN', 'WAITING_FOR_APPLICANTS'] })
+    22	  @IsOptional()
+    23	  @IsString()
+    24	  status?: string;
+    25	
+    26	  @ApiPropertyOptional({ description: 'Page number', minimum: 1, default: 1 })
+    27	  @IsOptional()
+    28	  @Type(() => Number)
+    29	  @IsInt()
+    30	  @Min(1)
+    31	  page?: number = 1;
+    32	
+    33	  @ApiPropertyOptional({ description: 'Items per page', minimum: 1, maximum: 50, default: 10 })
+    34	  @IsOptional()
+    35	  @Type(() => Number)
+    36	  @IsInt()
+    37	  @Min(1)
+    38	  @Max(50)
+    39	  limit?: number = 10;
+    40	}
+
+=== PROVIDER ROUTE LIMIT CONTRACT ===
+
+=== FAILING TEST WINDOWS ===
+    requesterToken = await loginOrFail(
+      request,
+      'Requester',
+      'requester.e2e@backlyst.test',
+    );
+
+    activeProviderToken = await loginOrFail(
+      request,
+      'Active provider',
+      'provider.active.e2e@backlyst.test',
+    );
+
+    restrictedProviderToken = await loginOrFail(
+      request,
+      'Restricted provider',
+      'provider.restricted.e2e@backlyst.test',
+    );
+  });
+
+  test('1. Endpoint Discovery & Access Control - Unauthenticated requests blocked', async ({
+    request,
+  }) => {
+    const res = await request.get('/provider-task/opportunities');
+    expect(res.status()).toBe(401);
+  });
+
+  test('2. Provider Opportunity Fetching - Active Provider receives opportunity listings', async ({
+    request,
+  }) => {
+    const createdTask = await createMarketplaceTaskOrFail(
+      request,
+      requesterToken,
+      'E2E Active Provider Opportunity',
+    );
+
+    const response = await request.get(
+      '/provider-task/opportunities?page=1&limit=100',
+      {
+        headers: {
+          Authorization: `Bearer ${activeProviderToken}`,
+        },
+      },
+    );
+
+    const rawBody = await response.text();
+
+    expect(
+      response.ok(),
+      `Active-provider opportunities failed with HTTP ${response.status()}: ${rawBody.slice(0, 1000)}`,
+    ).toBeTruthy();
+
+    let body: any;
+
+    try {
+      body = JSON.parse(rawBody);
+    } catch {
+      throw new Error(
+        `Active-provider opportunities returned non-JSON content: ${rawBody.slice(0, 1000)}`,
+      );
+    }
+
+    const items = extractOpportunityItems(body);
+    const availability = extractOpportunityAvailability(body);
+
+    expect(Array.isArray(items)).toBeTruthy();
+
+    const matchedTask = items.find((item: any) => item?.id === createdTask.id);
+
+    expect(
+      matchedTask,
+      `Created task ${createdTask.id} was not returned to the active provider.`,
+    ).toBeDefined();
+
+    expect(matchedTask.requesterWebsiteId).toBe(
+      MARKETPLACE_E2E_IDS.requesterWebsiteId,
+    );
+
+    expect(availability).toMatchObject({
+      available: true,
+      userSafeStatusCode: 'OK',
+      retrySuggested: false,
+      selectedProviderWebsiteId: MARKETPLACE_E2E_IDS.activeProviderWebsiteId,
+    });
+
+    expect(typeof availability.relaxationLevel).toBe('number');
+  });
+
+  test('3. Marketplace Algorithm Suppression Rules - Restricted Profile filtering', async ({
+    request,
+  }) => {
+    const createdTask = await createMarketplaceTaskOrFail(
+      request,
+      requesterToken,
+      'E2E Restricted Provider Suppression',
+    );
+
+    const response = await request.get(
+      '/provider-task/opportunities?page=1&limit=100',
+      {
+        headers: {
+          Authorization: `Bearer ${restrictedProviderToken}`,
+        },
+      },
+    );
+
+    const rawBody = await response.text();
+
+    expect(
+      response.ok(),
+      `Restricted-provider opportunities failed with HTTP ${response.status()}: ${rawBody.slice(0, 1000)}`,
+    ).toBeTruthy();
+
+    let body: any;
+
+    try {
+      body = JSON.parse(rawBody);
+    } catch {
+      throw new Error(
+        `Restricted-provider opportunities returned non-JSON content: ${rawBody.slice(0, 1000)}`,
+      );
+    }
+
+    const items = extractOpportunityItems(body);
+    const availability = extractOpportunityAvailability(body);
+
+    expect(Array.isArray(items)).toBeTruthy();
+    expect(items).toHaveLength(0);
+
+    expect(
+      items.some((item: any) => item?.id === createdTask.id),
+      `Restricted provider unexpectedly received task ${createdTask.id}.`,
+
+        },
+      );
+
+      expect(unauthenticatedResponse.status()).toBe(401);
+
+      expect(
+        await prisma.websiteVerification.count({
+          where: {
+            websiteId,
+          },
+        }),
+      ).toBe(0);
+
+      const missingKeyResponse = await request.post(
+        '/website-verification/screenshot/request',
+        {
+          headers: {
+            Authorization: `Bearer ${ownerToken}`,
+          },
+          data: {
+            websiteId,
+          },
+        },
+      );
+
+      const missingKeyBody = await missingKeyResponse.text();
+
+      expect(
+        missingKeyResponse.status(),
+        `Missing screenshot key produced HTTP ${missingKeyResponse.status()}: ${missingKeyBody.slice(0, 500)}`,
+      ).toBe(400);
+
+      expect(missingKeyBody).toContain('screenshotImageKey');
+
+      const unknownFieldResponse = await request.post(
+        '/website-verification/screenshot/request',
+        {
+          headers: {
+            Authorization: `Bearer ${ownerToken}`,
+          },
+          data: {
+            websiteId,
+            screenshotImageKey,
+            unexpectedField: 'not-allowed',
+          },
+        },
+      );
+
+      const unknownFieldBody = await unknownFieldResponse.text();
+
+      expect(
+        unknownFieldResponse.status(),
+        `Unknown screenshot field produced HTTP ${unknownFieldResponse.status()}: ${unknownFieldBody.slice(0, 500)}`,
+      ).toBe(400);
+
+      const invalidKeyResponse = await request.post(
+        '/website-verification/screenshot/request',
+        {
+          headers: {
+            Authorization: `Bearer ${ownerToken}`,
+          },
+          data: {
+            websiteId,
+            screenshotImageKey: 'other/e2e-screenshot-proof.png',
+          },
+        },
+      );
+
+      const invalidKeyBody = await invalidKeyResponse.text();
+
+      expect(
+        invalidKeyResponse.status(),
+        `Invalid screenshot key produced HTTP ${invalidKeyResponse.status()}: ${invalidKeyBody.slice(0, 500)}`,
+      ).toBe(400);
+
+      expect(invalidKeyBody).toContain('Invalid screenshot image key');
+
+      expect(
+        await prisma.websiteVerification.count({
+          where: {
+            websiteId,
+          },
+        }),
+      ).toBe(0);
+
+      console.log('TC_WF_013_INPUT_VALIDATION=PASS');
+
+      const wrongOwnerResponse = await request.post(
+        '/website-verification/screenshot/request',
+        {
+          headers: {
+            Authorization: `Bearer ${wrongOwnerToken}`,
+          },
+          data: {
+            websiteId,
+            screenshotImageKey,
+
+=== RELEVANT WORKING DIFFS ===
+diff --git a/test/e2e/marketplace-algorithm.api.spec.ts b/test/e2e/marketplace-algorithm.api.spec.ts
+index 3ced2f1..6e71d4b 100644
+--- a/test/e2e/marketplace-algorithm.api.spec.ts
++++ b/test/e2e/marketplace-algorithm.api.spec.ts
+@@ -3368,4 +3368,508 @@ test.describe('Backlyst Marketplace Algorithm - API Test Suite', () => {
+       await restoreMetaTagFixture();
+     }
+   });
++  test('18. TC-WF-013 Request Screenshot Verification', async ({ request }) => {
++    const websiteId = MARKETPLACE_E2E_IDS.screenshotWebsiteId;
++    const ownerEmail = 'website.screenshot.owner.e2e@backlyst.test';
++    const wrongOwnerEmail = 'provider.active.e2e@backlyst.test';
++    const screenshotImageKey = 'website-verification/e2e-screenshot-proof.png';
++    const unknownWebsiteId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
++
++    const owner = await prisma.user.findUniqueOrThrow({
++      where: {
++        email: ownerEmail,
++      },
++      select: {
++        id: true,
++        email: true,
++        status: true,
++        isVerified: true,
++        isDeleted: true,
++      },
++    });
++
++    const ownerToken = await loginOrFail(
++      request,
++      'TC-WF-013 screenshot verification owner',
++      ownerEmail,
++    );
++
++    const wrongOwnerToken = await loginOrFail(
++      request,
++      'TC-WF-013 wrong owner',
++      wrongOwnerEmail,
++    );
++
++    const restoreScreenshotFixture = async () => {
++      await prisma.websiteMatchingProfile.deleteMany({
++        where: {
++          websiteId,
++        },
++      });
++
++      await prisma.websiteVerification.deleteMany({
++        where: {
++          websiteId,
++        },
++      });
++
++      await prisma.website.update({
++        where: {
++          id: websiteId,
++        },
++        data: {
++          verificationStatus: 'PENDING',
++          verifiedAt: null,
++          verifiedMethod: null,
++          latestVerificationId: null,
++          isDeleted: false,
++        },
++      });
++    };
++
++    await restoreScreenshotFixture();
++
++    const websitesBefore = await prisma.website.count();
++    const verificationsBefore = await prisma.websiteVerification.count();
++    const matchingProfilesBefore = await prisma.websiteMatchingProfile.count();
++
++    try {
++      expect(owner).toMatchObject({
++        email: ownerEmail,
++        status: 'ACTIVE',
++        isVerified: true,
++        isDeleted: false,
++      });
++
++      const initialWebsite = await prisma.website.findUniqueOrThrow({
++        where: {
++          id: websiteId,
++        },
++        include: {
++          matchingProfile: true,
++          marketplaceCategories: true,
++          marketplaceTags: true,
++          creditWallet: true,
++        },
++      });
++
++      expect(initialWebsite).toMatchObject({
++        id: websiteId,
++        authorId: owner.id,
++        name: 'E2E Screenshot Verification Website',
++        websiteUrl: 'https://screenshot-owner-e2e.test',
++        rootDomain: 'screenshot-owner-e2e.test',
++        verificationStatus: 'PENDING',
++        verifiedAt: null,
++        verifiedMethod: null,
++        latestVerificationId: null,
++        isDeleted: false,
++        matchingProfile: null,
++        marketplaceCategories: [],
++        marketplaceTags: [],
++        creditWallet: null,
++      });
++
++      const unauthenticatedResponse = await request.post(
++        '/website-verification/screenshot/request',
++        {
++          data: {
++            websiteId,
++            screenshotImageKey,
++          },
++        },
++      );
++
++      expect(unauthenticatedResponse.status()).toBe(401);
++
++      expect(
++        await prisma.websiteVerification.count({
++          where: {
++            websiteId,
++          },
++        }),
++      ).toBe(0);
++
++      const missingKeyResponse = await request.post(
++        '/website-verification/screenshot/request',
++        {
++          headers: {
++            Authorization: `Bearer ${ownerToken}`,
++          },
++          data: {
++            websiteId,
++          },
++        },
++      );
++
++      const missingKeyBody = await missingKeyResponse.text();
++
++      expect(
++        missingKeyResponse.status(),
++        `Missing screenshot key produced HTTP ${missingKeyResponse.status()}: ${missingKeyBody.slice(0, 500)}`,
++      ).toBe(400);
++
++      expect(missingKeyBody).toContain('screenshotImageKey');
++
++      const unknownFieldResponse = await request.post(
++        '/website-verification/screenshot/request',
++        {
++          headers: {
++            Authorization: `Bearer ${ownerToken}`,
++          },
++          data: {
++            websiteId,
++            screenshotImageKey,
++            unexpectedField: 'not-allowed',
++          },
++        },
++      );
++
++      const unknownFieldBody = await unknownFieldResponse.text();
++
++      expect(
++        unknownFieldResponse.status(),
++        `Unknown screenshot field produced HTTP ${unknownFieldResponse.status()}: ${unknownFieldBody.slice(0, 500)}`,
++      ).toBe(400);
++
++      const invalidKeyResponse = await request.post(
++        '/website-verification/screenshot/request',
++        {
++          headers: {
++            Authorization: `Bearer ${ownerToken}`,
++          },
++          data: {
++            websiteId,
++            screenshotImageKey: 'other/e2e-screenshot-proof.png',
++          },
++        },
++      );
++
++      const invalidKeyBody = await invalidKeyResponse.text();
++
++      expect(
++        invalidKeyResponse.status(),
++        `Invalid screenshot key produced HTTP ${invalidKeyResponse.status()}: ${invalidKeyBody.slice(0, 500)}`,
++      ).toBe(400);
++
++      expect(invalidKeyBody).toContain('Invalid screenshot image key');
++
++      expect(
++        await prisma.websiteVerification.count({
++          where: {
++            websiteId,
++          },
++        }),
++      ).toBe(0);
++
++      console.log('TC_WF_013_INPUT_VALIDATION=PASS');
++
++      const wrongOwnerResponse = await request.post(
++        '/website-verification/screenshot/request',
++        {
++          headers: {
++            Authorization: `Bearer ${wrongOwnerToken}`,
++          },
++          data: {
++            websiteId,
++            screenshotImageKey,
++          },
++        },
++      );
++
++      const wrongOwnerBody = await wrongOwnerResponse.text();
++
++      expect(
++        wrongOwnerResponse.status(),
++        `Wrong-owner screenshot request produced HTTP ${wrongOwnerResponse.status()}: ${wrongOwnerBody.slice(0, 500)}`,
++      ).toBe(403);
++
++      expect(wrongOwnerBody).toContain(
++        'You do not have permission to verify this website',
++      );
++
++      const unknownWebsiteResponse = await request.post(
++        '/website-verification/screenshot/request',
++        {
++          headers: {
++            Authorization: `Bearer ${ownerToken}`,
++          },
++          data: {
++            websiteId: unknownWebsiteId,
++            screenshotImageKey,
++          },
++        },
++      );
++
++      const unknownWebsiteBody = await unknownWebsiteResponse.text();
++
++      expect(
++        unknownWebsiteResponse.status(),
++        `Unknown screenshot website produced HTTP ${unknownWebsiteResponse.status()}: ${unknownWebsiteBody.slice(0, 500)}`,
++      ).toBe(404);
++
++      expect(unknownWebsiteBody).toContain('Website not found');
++
++      expect(
++        await prisma.websiteVerification.count({
++          where: {
++            websiteId,
++          },
++        }),
++      ).toBe(0);
++
++      console.log('TC_WF_013_OWNERSHIP_MATRIX=PASS');
++
++      const verificationResponse = await request.post(
++        '/website-verification/screenshot/request',
++        {
++          headers: {
++            Authorization: `Bearer ${ownerToken}`,
++          },
++          data: {
++            websiteId,
++            screenshotImageKey,
++          },
++        },
++      );
++
++      const verificationRawBody = await verificationResponse.text();
++
++      expect(
++        verificationResponse.status(),
++        `Owner screenshot verification produced HTTP ${verificationResponse.status()}: ${verificationRawBody.slice(0, 1000)}`,
++      ).toBe(201);
++
++      let verificationBody: any;
++
++      try {
++        verificationBody = JSON.parse(verificationRawBody);
++      } catch {
++        throw new Error(
++          `Screenshot verification produced non-JSON content: ${verificationRawBody.slice(0, 1000)}`,
++        );
++      }
++
++      expect(verificationBody).toMatchObject({
++        success: true,
++        message: 'Screenshot verification submitted for review',
++        data: {
++          websiteId,
++          websiteVerificationId: expect.any(String),
++        },
++      });
++
++      const verificationId = verificationBody.data.websiteVerificationId;
++
++      expect(verificationId.length).toBeGreaterThan(0);
++
++      const persistedVerification =
++        await prisma.websiteVerification.findUniqueOrThrow({
++          where: {
++            id: verificationId,
++          },
++        });
++
++      expect(persistedVerification).toMatchObject({
++        id: verificationId,
++        websiteId,
++        requestedByUserId: owner.id,
++        type: 'SCREENSHOT_URL',
++        status: 'REQUESTED_FOR_MANUAL_REVIEW',
++        verifiedBy: 'AUTOMATIC',
++        screenshotImageKey,
++        verifiedAt: null,
++        verifiedDomain: null,
++        errorMessage: null,
++        responseData: null,
++        manuallyReviewedByAdminUserId: null,
++        manualReviewNotes: null,
++        rejectReason: null,
++      });
++
++      expect(persistedVerification.createdAt).toBeInstanceOf(Date);
++      expect(persistedVerification.updatedAt).toBeInstanceOf(Date);
++
++      const pendingWebsite = await prisma.website.findUniqueOrThrow({
++        where: {
++          id: websiteId,
++        },
++        include: {
++          matchingProfile: true,
++          marketplaceCategories: true,
++          marketplaceTags: true,
++          creditWallet: true,
++        },
++      });
++
++      expect(pendingWebsite).toMatchObject({
++        id: websiteId,
++        authorId: owner.id,
++        websiteUrl: initialWebsite.websiteUrl,
++        rootDomain: initialWebsite.rootDomain,
++        verificationStatus: 'PENDING',
++        verifiedAt: null,
++        verifiedMethod: null,
++        latestVerificationId: verificationId,
++        isDeleted: false,
++        matchingProfile: null,
++        marketplaceCategories: [],
++        marketplaceTags: [],
++        creditWallet: null,
++      });
++
++      console.log('TC_WF_013_SCREENSHOT_REQUEST=PASS');
++
++      const myRequestsResponse = await request.get(
++        '/website-verification/my-requests?type=SCREENSHOT_URL&status=REQUESTED_FOR_MANUAL_REVIEW&page=1&limit=10',
++        {
++          headers: {
++            Authorization: `Bearer ${ownerToken}`,
++          },
++        },
++      );
++
++      const myRequestsRawBody = await myRequestsResponse.text();
++
++      expect(
++        myRequestsResponse.status(),
++        `Screenshot request listing produced HTTP ${myRequestsResponse.status()}: ${myRequestsRawBody.slice(0, 1000)}`,
++      ).toBe(200);
++
++      let myRequestsBody: any;
++
++      try {
++        myRequestsBody = JSON.parse(myRequestsRawBody);
++      } catch {
++        throw new Error(
++          `Screenshot request listing produced non-JSON content: ${myRequestsRawBody.slice(0, 1000)}`,
++        );
++      }
++
++      const myRequestItems = myRequestsBody?.data?.data;
++
++      expect(Array.isArray(myRequestItems)).toBe(true);
++
++      const listedVerification = myRequestItems.find(
++        (item: any) => item.id === verificationId,
++      );
++
++      expect(listedVerification).toMatchObject({
++        id: verificationId,
++        type: 'SCREENSHOT_URL',
++        status: 'REQUESTED_FOR_MANUAL_REVIEW',
++        website: {
++          id: websiteId,
++          websiteUrl: initialWebsite.websiteUrl,
++          verificationStatus: 'PENDING',
++        },
++      });
++
++      expect(typeof listedVerification.screenshotUrl).toBe('string');
++      expect(listedVerification.screenshotUrl.length).toBeGreaterThan(0);
++
++      const detailResponse = await request.get(
++        `/website-verification/details/${verificationId}`,
++        {
++          headers: {
++            Authorization: `Bearer ${ownerToken}`,
++          },
++        },
++      );
++
++      const detailRawBody = await detailResponse.text();
++
++      expect(
++        detailResponse.status(),
++        `Screenshot detail request produced HTTP ${detailResponse.status()}: ${detailRawBody.slice(0, 1000)}`,
++      ).toBe(200);
++
++      let detailBody: any;
++
++      try {
++        detailBody = JSON.parse(detailRawBody);
++      } catch {
++        throw new Error(
++          `Screenshot detail request produced non-JSON content: ${detailRawBody.slice(0, 1000)}`,
++        );
++      }
++
++      const detail = detailBody?.data ?? detailBody;
++
++      expect(detail).toMatchObject({
++        id: verificationId,
++        websiteId,
++        type: 'SCREENSHOT_URL',
++        status: 'REQUESTED_FOR_MANUAL_REVIEW',
++        website: {
++          id: websiteId,
++          websiteUrl: initialWebsite.websiteUrl,
++          verificationStatus: 'PENDING',
++          verifiedAt: null,
++          verifiedMethod: null,
++        },
++      });
++
++      expect(typeof detail.screenshotUrl).toBe('string');
++      expect(detail.screenshotUrl.length).toBeGreaterThan(0);
++
++      const wrongOwnerDetailResponse = await request.get(
++        `/website-verification/details/${verificationId}`,
++        {
++          headers: {
++            Authorization: `Bearer ${wrongOwnerToken}`,
++          },
++        },
++      );
++
++      expect(wrongOwnerDetailResponse.status()).toBe(404);
++
++      console.log('TC_WF_013_READ_BACK=PASS');
++
++      const duplicateResponse = await request.post(
++        '/website-verification/screenshot/request',
++        {
++          headers: {
++            Authorization: `Bearer ${ownerToken}`,
++          },
++          data: {
++            websiteId,
++            screenshotImageKey,
++          },
++        },
++      );
++
++      const duplicateBody = await duplicateResponse.text();
++
++      expect(
++        duplicateResponse.status(),
++        `Duplicate screenshot request produced HTTP ${duplicateResponse.status()}: ${duplicateBody.slice(0, 500)}`,
++      ).toBe(400);
++
++      expect(duplicateBody).toContain(
++        'A verification request is already pending',
++      );
++
++      expect(
++        await prisma.websiteVerification.count({
++          where: {
++            websiteId,
++          },
++        }),
++      ).toBe(1);
++
++      expect(await prisma.website.count()).toBe(websitesBefore);
++      expect(await prisma.websiteVerification.count()).toBe(
++        verificationsBefore + 1,
++      );
++      expect(await prisma.websiteMatchingProfile.count()).toBe(
++        matchingProfilesBefore,
++      );
++
++      console.log('TC_WF_013_DUPLICATE_GUARD=PASS');
++      console.log('TC_WF_013_NO_UNEXPECTED_SIDE_EFFECTS=PASS');
++    } finally {
++      await restoreScreenshotFixture();
++    }
++  });
+ });
+
+=== RELEVANT FILE STATUS ===
+ M test/e2e/marketplace-algorithm.api.spec.ts
+?? src/modules/task/provider-task/dto/get-provider-opportunities-query.dto.ts
+
+=== REPORT END ===

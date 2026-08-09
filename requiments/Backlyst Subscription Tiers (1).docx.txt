@@ -1,0 +1,111 @@
+﻿Backlyst Subscription Tiers – Final Specification (Fully Updated)
+________________
+
+
+Free Tier – Starter
+£0 per month
+Limits
+* Websites: 1 (fixed – cannot add more)
+* Task credits per month: 1
+* Max task credit capacity: 5
+* Tasks running simultaneously: 1
+* Visibility credits capacity: 2
+Capabilities
+* Create/accept backlinks (1 credit) and guest posts (2 credits)
+* Earn task credits via verified backlinks
+* Restore visibility via weekly contribution
+* Access marketplace (lowest ranking weight)
+* Badges: Verified Website badge only
+Add-On Credits
+* Task credits: £11.99 each (bulk discounts available)
+* Visibility credits: £9.99 each (bulk discounts available)
+Bulk Credit Discounts
+* Task Credits (£11.99 base):
+   * 1–4: £11.99 each
+   * 5–9: £10.99 each
+   * 10–24: £9.99 each
+   * 25+: £8.99 each
+* Visibility Credits (£9.99 base):
+   * 1–4: £9.99 each
+   * 5–9: £9.49 each
+   * 10–24: £8.99 each
+   * 25+: £8.49 each
+
+
+
+
+________________
+
+
+Silver Tier – Growth
+£44.99 per month
+Limits
+* Websites: max 3 (+ additional websites £22.50 each)
+* Task credits per month: 5 per website
+* Max task credit capacity: 10 per site
+* Tasks running simultaneously: 3
+* Visibility credits capacity: 5
+Capabilities
+* Create/accept backlinks and guest posts
+* Referral system enabled
+* Faster task matching
+* Higher credit earning velocity
+* Badges: Consistency Badge, Verified Website badge
+Add-On Credits
+* Task credits: £11.99 each (bulk discounts apply)
+* Visibility credits: £9.99 each (bulk discounts apply)
+________________
+
+
+Gold Tier – Authority Builder
+£79.99 per month
+Limits
+* Websites: max 5 (+ additional websites £40.00 each)
+* Task credits per month: 10 per website
+* Max task credit capacity: 50 per site
+* Tasks running simultaneously: 10
+* Visibility credits capacity: 10
+Capabilities
+* High-volume backlink & guest post execution
+* Priority marketplace matching
+* Advanced filters & sorting
+* Badges: Top Contributor Badge, Verified Website badge
+Add-On Credits
+* Task credits: £11.99 each (bulk discounts apply)
+* Visibility credits: £9.99 each (bulk discounts apply)
+________________
+
+
+Platinum Tier – Publisher / Power User
+£139.99 per month
+Limits
+* Websites: Unlimited (+ additional websites £70.00 each)
+* Task credits per month: 25 per website
+* Max task credit capacity: 100 per site
+* Tasks running simultaneously: Unlimited
+* Visibility credits capacity: 20
+Capabilities
+* Maximum task throughput
+* Marketplace priority placement
+* Early access to new features
+* Badges: Elite Publisher Badge, Verified Website badge
+Add-On Credits
+* Task credits: £11.99 each (bulk discounts apply)
+* Visibility credits: £9.99 each (bulk discounts apply)
+________________
+
+
+Cross-Tier Rules
+* Backlink task: 1 task credit
+* Guest post task: 2 task credits
+* DA affects ranking only, not credit cost
+* Credits are non-transferable
+* No fractional credits
+* Weekly contribution restores visibility for free
+________________
+
+
+This now fully incorporates:
+* Bulk credit discounts
+* Additional website slot pricing (half-tier price for paid tiers)
+* All original tier rules and benefits

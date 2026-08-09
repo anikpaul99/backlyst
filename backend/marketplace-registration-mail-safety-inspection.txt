@@ -1,0 +1,1381 @@
+=== VERIFY OTP DTO IMPORT ===
+src/modules/auth/auth.controller.ts-10-  Post,
+src/modules/auth/auth.controller.ts-11-  Param,
+src/modules/auth/auth.controller.ts-12-  Req,
+src/modules/auth/auth.controller.ts-13-  Res,
+src/modules/auth/auth.controller.ts-14-  UseGuards,
+src/modules/auth/auth.controller.ts-15-} from '@nestjs/common';
+src/modules/auth/auth.controller.ts-16-import { AuthService } from './auth.service';
+src/modules/auth/auth.controller.ts-17-import { CreateUserByAdminDto, CreateUserDto } from './dto/create-user.dto';
+src/modules/auth/auth.controller.ts:18:import { VerifyOtpDto } from './dto/verify-otp.dto';
+src/modules/auth/auth.controller.ts-19-import { LoginDto } from './dto/login.dto';
+src/modules/auth/auth.controller.ts-20-import { CurrentUser } from 'src/common/decorator/current-user.decorator';
+src/modules/auth/auth.controller.ts-21-import { UserGuard } from 'src/common/guards/auth/user.guard';
+src/modules/auth/auth.controller.ts-22-import { AdminGuard } from 'src/common/guards/auth/admin.guard';
+src/modules/auth/auth.controller.ts:23:import { ResendRegistrationVerifyOtpDto } from './dto/resendRegistrationVerifyOtp.dto';
+src/modules/auth/auth.controller.ts-24-import {
+src/modules/auth/auth.controller.ts-25-  ChangePasswordDto,
+src/modules/auth/auth.controller.ts-26-  VerifyForgottenPasswordOtpDto,
+src/modules/auth/auth.controller.ts-27-} from './dto/change-password.dto';
+src/modules/auth/auth.controller.ts-28-import { ForgottenPasswordDto } from './dto/forgotten-password.dto';
+src/modules/auth/auth.controller.ts-29-import { ApiBearerAuth, ApiOperation } from '@nestjs/swagger';
+src/modules/auth/auth.controller.ts-30-import { PasswordService } from './password.service';
+src/modules/auth/auth.controller.ts-31-import type { Request, Response } from 'express';
+--
+src/modules/auth/auth.controller.ts-56-
+src/modules/auth/auth.controller.ts-57-  @Post('/verify-register-otp')
+src/modules/auth/auth.controller.ts-58-  @ApiOperation({
+src/modules/auth/auth.controller.ts-59-    summary: 'Verify registration OTP',
+src/modules/auth/auth.controller.ts-60-    description:
+src/modules/auth/auth.controller.ts-61-      'Verifies the OTP sent to the user email and returns an access token for authentication.',
+src/modules/auth/auth.controller.ts-62-    security: [],
+src/modules/auth/auth.controller.ts-63-  })
+src/modules/auth/auth.controller.ts:64:  verifyRegisterOtp(@Body() payload: VerifyOtpDto) {
+src/modules/auth/auth.controller.ts-65-    return this.authService.verifyRegisterOtp(payload);
+src/modules/auth/auth.controller.ts-66-  }
+src/modules/auth/auth.controller.ts-67-
+src/modules/auth/auth.controller.ts-68-  @Post('/login')
+src/modules/auth/auth.controller.ts-69-  @ApiOperation({
+src/modules/auth/auth.controller.ts-70-    summary: 'Login user',
+src/modules/auth/auth.controller.ts-71-    description:
+src/modules/auth/auth.controller.ts-72-      'Authenticates the user using email and password, and returns an access token.',
+--
+src/modules/auth/auth.controller.ts-114-
+src/modules/auth/auth.controller.ts-115-  @Post('/resend-register-otp')
+src/modules/auth/auth.controller.ts-116-  @ApiOperation({
+src/modules/auth/auth.controller.ts-117-    summary: 'Resend registration OTP',
+src/modules/auth/auth.controller.ts-118-    description:
+src/modules/auth/auth.controller.ts-119-      'Resends a new OTP to the user email for completing registration verification.',
+src/modules/auth/auth.controller.ts-120-    security: [],
+src/modules/auth/auth.controller.ts-121-  })
+src/modules/auth/auth.controller.ts:122:  resendRegistrationVerifyOtp(@Body() payload: ResendRegistrationVerifyOtpDto) {
+src/modules/auth/auth.controller.ts-123-    return this.authService.resendRegistrationVerifyOtp(payload.email);
+src/modules/auth/auth.controller.ts-124-  }
+src/modules/auth/auth.controller.ts-125-
+src/modules/auth/auth.controller.ts-126-  @UserGuard()
+src/modules/auth/auth.controller.ts-127-  @Patch('/change-password')
+src/modules/auth/auth.controller.ts-128-  @ApiBearerAuth('access_token')
+src/modules/auth/auth.controller.ts-129-  @ApiOperation({
+src/modules/auth/auth.controller.ts-130-    summary: 'Change password',
+--
+src/modules/auth/auth.service.ts-5-  NotFoundException,
+src/modules/auth/auth.service.ts-6-  UnauthorizedException,
+src/modules/auth/auth.service.ts-7-} from '@nestjs/common';
+src/modules/auth/auth.service.ts-8-import { JwtService } from '@nestjs/jwt';
+src/modules/auth/auth.service.ts-9-import { PrismaService } from 'src/prisma/prisma.service';
+src/modules/auth/auth.service.ts-10-import { sendResponse } from 'src/utils/sendResponse';
+src/modules/auth/auth.service.ts-11-import * as bcrypt from 'bcrypt';
+src/modules/auth/auth.service.ts-12-import { CreateUserByAdminDto, CreateUserDto } from './dto/create-user.dto';
+src/modules/auth/auth.service.ts:13:import { VerifyOtpDto } from './dto/verify-otp.dto';
+src/modules/auth/auth.service.ts-14-import { JwtPayload } from 'src/types';
+src/modules/auth/auth.service.ts-15-import { LoginDto } from './dto/login.dto';
+src/modules/auth/auth.service.ts-16-import { MailService } from 'src/common/utils/mail/mail.service';
+src/modules/auth/auth.service.ts-17-import { Request } from 'express';
+src/modules/auth/auth.service.ts-18-import { MessagingGateway } from '../messaging/messaging.gateway';
+src/modules/auth/auth.service.ts-19-import { Prisma } from '@prisma/client';
+src/modules/auth/auth.service.ts-20-import { AwsS3Service } from 'src/common/upload-file/aws-s3.service';
+src/modules/auth/auth.service.ts-21-
+--
+src/modules/auth/auth.service.ts-239-      otp,
+src/modules/auth/auth.service.ts-240-    });
+src/modules/auth/auth.service.ts-241-
+src/modules/auth/auth.service.ts-242-    return sendResponse(
+src/modules/auth/auth.service.ts-243-      'User registered. Check your email for verification OTP.',
+src/modules/auth/auth.service.ts-244-    );
+src/modules/auth/auth.service.ts-245-  }
+src/modules/auth/auth.service.ts-246-
+src/modules/auth/auth.service.ts:247:  async verifyRegisterOtp(payload: VerifyOtpDto) {
+src/modules/auth/auth.service.ts-248-    const user = await this.prisma.user.findUnique({
+src/modules/auth/auth.service.ts-249-      where: { email: payload.email },
+src/modules/auth/auth.service.ts-250-    });
+src/modules/auth/auth.service.ts-251-
+src/modules/auth/auth.service.ts-252-    if (!user) {
+src/modules/auth/auth.service.ts-253-      throw new NotFoundException('User not found');
+src/modules/auth/auth.service.ts-254-    }
+src/modules/auth/auth.service.ts-255-
+
+=== VERIFY OTP DTO FILE ===
+VERIFY_OTP_DTO_FILE=src/modules/auth/dto/verify-otp.dto.ts
+import { ApiProperty } from '@nestjs/swagger';
+import {
+  IsEmail,
+  IsNotEmpty,
+  IsString,
+  Length,
+  Matches,
+} from 'class-validator';
+
+export class VerifyOtpDto {
+  @ApiProperty({
+    example: 'user@example.com',
+    description: 'User email address',
+  })
+  @IsEmail()
+  @IsNotEmpty()
+  email!: string;
+
+  @ApiProperty({
+    example: '123456',
+    description: '6-digit OTP sent to email',
+  })
+  @IsString()
+  @IsNotEmpty()
+  @Length(6, 6)
+  @Matches(/^\d{6}$/, {
+    message: 'OTP must be a 6-digit number',
+  })
+  otp!: string;
+}
+
+=== MAIL SERVICE FILES ===
+src/common/utils/mail/mail.service.ts
+src/modules/auth/auth.service.ts
+
+=== SEND VERIFICATION EMAIL IMPLEMENTATION ===
+MAIL_SERVICE_FILE=src/common/utils/mail/mail.service.ts
+1-import { Injectable } from '@nestjs/common';
+2-import { ConfigService } from '@nestjs/config';
+3-import * as nodemailer from 'nodemailer';
+4-import * as fs from 'fs';
+5-import * as path from 'path';
+6-import * as handlebars from 'handlebars';
+7-import { SendMailOptions } from 'src/types';
+8-import type { TemplateDelegate } from 'handlebars';
+9-import { formatDate } from '../date.util';
+10-
+11-@Injectable()
+12-export class MailService {
+13:  private transporter: nodemailer.Transporter;
+14-
+15-  private templateCache = new Map<string, TemplateDelegate>();
+16-  private layoutCache = new Map<string, TemplateDelegate>();
+17-
+18-  constructor(private readonly configService: ConfigService) {
+19:    this.transporter = this.createTransporter();
+20-  }
+21-
+22-  // -------------------------
+23-  // Transporter
+24-  // -------------------------
+25-  private createTransporter() {
+26:    const smtpUser = this.configService.get<string>('SMTP_USER');
+27:    const smtpPass = this.configService.get<string>('SMTP_PASS');
+28-
+29-    if (!smtpUser || !smtpPass) {
+30:      throw new Error('SMTP configuration missing');
+31-    }
+32-
+33-    return nodemailer.createTransport({
+34:      host: this.configService.get('SMTP_HOST') ?? 'smtp.gmail.com',
+35:      port: Number(this.configService.get('SMTP_PORT') ?? 587),
+36-      secure: false,
+37-      auth: {
+38-        user: smtpUser,
+39-        pass: smtpPass,
+40-      },
+41-    });
+42-  }
+43-
+44-  // -------------------------
+45-  // Path resolver (safe)
+46-  // -------------------------
+47-  private getTemplateBasePath() {
+48-    const distTemplatePath = path.resolve(__dirname, '../../../../templates');
+49-    const srcTemplatePath = path.resolve(__dirname, '../../../templates');
+50-
+51-    return fs.existsSync(distTemplatePath) ? distTemplatePath : srcTemplatePath;
+52-  }
+53-
+54-  private getTemplatePath(name: string) {
+55-    return path.resolve(this.getTemplateBasePath(), `${name}.hbs`);
+56-  }
+57-
+58-  private getLayoutPath() {
+59-    return path.resolve(this.getTemplateBasePath(), 'layouts', 'main.hbs');
+60-  }
+61-
+62-  // -------------------------
+63-  // Render template
+64-  // -------------------------
+65-  private renderTemplate(templateName: string, context: Record<string, any>) {
+66-    const templatePath = this.getTemplatePath(templateName);
+67-    const layoutPath = this.getLayoutPath();
+68-
+69-    if (!fs.existsSync(templatePath)) {
+70-      throw new Error(`Template not found: ${templatePath}`);
+71-    }
+72-
+73-    if (!fs.existsSync(layoutPath)) {
+74-      throw new Error(`Layout not found: ${layoutPath}`);
+75-    }
+76-
+77-    // -------------------------
+78-    // Template cache (mtime-based)
+79-    // -------------------------
+80-    const templateStat = fs.statSync(templatePath);
+81-    const templateKey = `${templateName}:${templateStat.mtimeMs}`;
+82-
+83-    let template = this.templateCache.get(templateKey);
+84-
+85-    if (!template) {
+86-      template = handlebars.compile(fs.readFileSync(templatePath, 'utf8'));
+87-      this.templateCache.set(templateKey, template);
+88-    }
+89-
+90-    // -------------------------
+91-    // Layout cache (mtime-based too)
+92-    // -------------------------
+93-    const layoutStat = fs.statSync(layoutPath);
+94-    const layoutKey = `main:${layoutStat.mtimeMs}`;
+95-
+96-    let layout = this.layoutCache.get(layoutKey);
+97-
+98-    if (!layout) {
+99-      layout = handlebars.compile(fs.readFileSync(layoutPath, 'utf8'));
+100-      this.layoutCache.set(layoutKey, layout);
+101-    }
+102-
+103-    // -------------------------
+104-    // normalized system variables
+105-    // -------------------------
+106-    const meta = {
+107-      title: context.title,
+108-      headerTitle: context.headerTitle,
+109-      companyName: this.configService.get<string>('COMPANY_NAME') ?? 'Backlyst',
+110-      year: new Date().getFullYear(),
+111-    };
+112-
+113-    const body = template(context);
+114-
+115-    if (context.plainEmail) {
+116-      return `
+117-        <!doctype html>
+118-        <html>
+119-          <body>
+120-            ${body}
+121-          </body>
+122-        </html>
+123-      `;
+124-    }
+125-
+126-    return layout({
+127-      body,
+128-      ...meta,
+129-    });
+130-  }
+131-
+132-  // -------------------------
+133-  // Send mail
+134-  // -------------------------
+135:  async sendMail({ to, subject, html }: SendMailOptions) {
+136-    try {
+137-      const from =
+138:        this.configService.get<string>('SMTP_FROM') ??
+139:        this.configService.get<string>('SMTP_USER');
+140-
+141:      const info = await this.transporter.sendMail({
+142-        from,
+143-        to,
+144-        subject,
+145-        html,
+146-      });
+147-
+148-      return { success: true, info };
+149-    } catch (error) {
+150-      return {
+151-        success: false,
+152-        error: error instanceof Error ? error.message : 'Email failed',
+153-      };
+154-    }
+155-  }
+156-
+157-  // -------------------------
+158-  // Emails
+159-  // -------------------------
+160:  async sendVerificationEmail(to: string, payload: any) {
+161:    return this.sendMail({
+162-      to,
+163-      subject: 'Verify your account',
+164-      html: this.renderTemplate('otp', payload),
+165-    });
+166-  }
+167-
+168-  async sendPasswordResetEmail(to: string, payload: any) {
+169:    return this.sendMail({
+170-      to,
+171-      subject: 'Reset your password',
+172-      html: this.renderTemplate('reset-password', {
+173-        ...payload,
+174-        greeting: `Hello ${payload.name},`,
+175-      }),
+176-    });
+177-  }
+178-
+179-  async sendBannedUserEmail(
+180-    to: string,
+181-    payload: { name: string; reason: string },
+182-  ) {
+183-    const companyName =
+184-      this.configService.get<string>('COMPANY_NAME') ?? 'Backlyst';
+185:    return this.sendMail({
+186-      to,
+187-      subject: 'Account Banned Notification',
+188-      html: this.renderTemplate('ban-user', {
+189-        ...payload,
+190-        greeting: `Dear ${payload.name},`,
+191-        signature: `Regards,<br />\n<strong>${companyName} Team</strong>`,
+192-      }),
+193-    });
+194-  }
+195-
+196-  async sendSuspendedUserEmail(
+197-    to: string,
+198-    payload: {
+199-      name: string;
+200-      reason: string;
+201-      suspendStart: string;
+202-      suspendEnd: string;
+203-      durationInDays?: number;
+204-    },
+205-  ) {
+206-    const suspendStart = formatDate(payload.suspendStart);
+207-
+208-    const suspendEnd = formatDate(payload.suspendEnd);
+209-
+210-    const companyName =
+211-      this.configService.get<string>('COMPANY_NAME') ?? 'Backlyst';
+212-
+213:    return this.sendMail({
+214-      to,
+215-      subject: 'Account Suspended Notification',
+216-      html: this.renderTemplate('suspend-user', {
+217-        ...payload,
+218-        suspendStart,
+219-        suspendEnd,
+220-        greeting: `Hello ${payload.name},`,
+221-        signature: `Regards,<br/>\n${companyName} Team`,
+222-      }),
+223-    });
+224-  }
+225-
+226-  async sendWebsiteApprovedEmail(
+227-    to: string,
+228-    payload: {
+229-      ownerName: string;
+230-      websiteName: string;
+231-      websiteUrl: string;
+232-      manualReviewNotes?: string;
+233-    },
+234-  ) {
+235:    return this.sendMail({
+236-      to,
+237-      subject: 'Your Website Has Been Verified',
+238-      html: this.renderTemplate('website-verification-approved', {
+239-        ...payload,
+240-        plainEmail: true,
+241-        title: 'Website Verification Approved',
+242-        headerTitle: 'Website Approved',
+243-      }),
+244-    });
+245-  }
+246-
+247-  async sendWebsiteRejectedEmail(
+248-    to: string,
+249-    payload: {
+250-      ownerName: string;
+251-      websiteName: string;
+252-      websiteUrl: string;
+253-      rejectionReason: string;
+254-      manualReviewNotes?: string;
+255-    },
+256-  ) {
+257:    return this.sendMail({
+258-      to,
+259-      subject: 'Website Verification Rejected',
+260-      html: this.renderTemplate('website-verification-rejected', {
+261-        ...payload,
+262-        plainEmail: true,
+263-        title: 'Website Verification Rejected',
+264-        headerTitle: 'Verification Rejected',
+265-      }),
+266-    });
+267-  }
+268-}
+
+=== MAIL MODULE CONFIGURATION ===
+src/modules/user/admin-user/admin-user.service.ts-1-import {
+src/modules/user/admin-user/admin-user.service.ts-2-  BadRequestException,
+src/modules/user/admin-user/admin-user.service.ts-3-  Injectable,
+src/modules/user/admin-user/admin-user.service.ts-4-  NotFoundException,
+src/modules/user/admin-user/admin-user.service.ts-5-} from '@nestjs/common';
+src/modules/user/admin-user/admin-user.service.ts-6-import {
+src/modules/user/admin-user/admin-user.service.ts-7-  CreditAction,
+src/modules/user/admin-user/admin-user.service.ts-8-  Prisma,
+src/modules/user/admin-user/admin-user.service.ts-9-  ReferralStage,
+src/modules/user/admin-user/admin-user.service.ts-10-  SubscriptionStatus,
+src/modules/user/admin-user/admin-user.service.ts-11-  UserRole,
+src/modules/user/admin-user/admin-user.service.ts-12-  UserStatus,
+src/modules/user/admin-user/admin-user.service.ts-13-  WebsiteVerificationStatus,
+src/modules/user/admin-user/admin-user.service.ts-14-} from '@prisma/client';
+src/modules/user/admin-user/admin-user.service.ts-15-import { PrismaService } from 'src/prisma/prisma.service';
+src/modules/user/admin-user/admin-user.service.ts-16-import { sendResponse } from 'src/utils/sendResponse';
+src/modules/user/admin-user/admin-user.service.ts-17-import { BanUserDto } from './dto/ban-user.dto';
+src/modules/user/admin-user/admin-user.service.ts-18-import { SuspendUserDto } from './dto/suspend-user.dto';
+src/modules/user/admin-user/admin-user.service.ts:19:import { MailService } from 'src/common/utils/mail/mail.service';
+src/modules/user/admin-user/admin-user.service.ts-20-import { AwsS3Service } from 'src/common/upload-file/aws-s3.service';
+src/modules/user/admin-user/admin-user.service.ts-21-import { GetUserRegistryQueryDto } from './dto/get-user-registry-query.dto';
+src/modules/user/admin-user/admin-user.service.ts-22-import { MessagingGateway } from 'src/modules/messaging/messaging.gateway';
+src/modules/user/admin-user/admin-user.service.ts-23-import { AppendGovernanceNoteDto } from './dto/append-governance-note.dto';
+src/modules/user/admin-user/admin-user.service.ts-24-import { AdminRegistryActionDto } from './dto/admin-registry-action.dto';
+src/modules/user/admin-user/admin-user.service.ts-25-import { AdminUserRegistryQueryDto } from './dto/admin-user-registry-query.dto';
+src/modules/user/admin-user/admin-user.service.ts-26-import { AdminUserGovernanceNoteDto } from './dto/admin-user-governance-note.dto';
+src/modules/user/admin-user/admin-user.service.ts-27-import * as bcrypt from 'bcrypt';
+src/modules/user/admin-user/admin-user.service.ts-28-import { randomUUID } from 'crypto';
+src/modules/user/admin-user/admin-user.service.ts-29-
+src/modules/user/admin-user/admin-user.service.ts-30-@Injectable()
+src/modules/user/admin-user/admin-user.service.ts-31-export class AdminUserService {
+src/modules/user/admin-user/admin-user.service.ts-32-  constructor(
+src/modules/user/admin-user/admin-user.service.ts-33-    private readonly prisma: PrismaService,
+src/modules/user/admin-user/admin-user.service.ts:34:    private readonly mail: MailService,
+src/modules/user/admin-user/admin-user.service.ts-35-    private readonly s3: AwsS3Service,
+src/modules/user/admin-user/admin-user.service.ts-36-    private readonly messagingGateway: MessagingGateway,
+src/modules/user/admin-user/admin-user.service.ts-37-  ) {}
+src/modules/user/admin-user/admin-user.service.ts-38-
+src/modules/user/admin-user/admin-user.service.ts-39-  private async getActiveUserOrThrow(id: string) {
+src/modules/user/admin-user/admin-user.service.ts-40-    const user = await this.prisma.user.findUnique({
+src/modules/user/admin-user/admin-user.service.ts-41-      where: { id },
+src/modules/user/admin-user/admin-user.service.ts-42-      select: {
+src/modules/user/admin-user/admin-user.service.ts-43-        id: true,
+src/modules/user/admin-user/admin-user.service.ts-44-        isDeleted: true,
+src/modules/user/admin-user/admin-user.service.ts-45-        status: true,
+src/modules/user/admin-user/admin-user.service.ts-46-        name: true,
+src/modules/user/admin-user/admin-user.service.ts-47-        email: true,
+src/modules/user/admin-user/admin-user.service.ts-48-      },
+src/modules/user/admin-user/admin-user.service.ts-49-    });
+src/modules/user/admin-user/admin-user.service.ts-50-
+src/modules/user/admin-user/admin-user.service.ts-51-    if (!user || user.isDeleted) {
+src/modules/user/admin-user/admin-user.service.ts-52-      throw new NotFoundException('User not found');
+src/modules/user/admin-user/admin-user.service.ts-53-    }
+src/modules/user/admin-user/admin-user.service.ts-54-
+--
+src/common/utils/mail/mail.module.ts-1-import { Global, Module } from '@nestjs/common';
+src/common/utils/mail/mail.module.ts:2:import { MailService } from './mail.service';
+src/common/utils/mail/mail.module.ts-3-
+src/common/utils/mail/mail.module.ts-4-@Global()
+src/common/utils/mail/mail.module.ts-5-@Module({
+src/common/utils/mail/mail.module.ts:6:  providers: [MailService],
+src/common/utils/mail/mail.module.ts:7:  exports: [MailService],
+src/common/utils/mail/mail.module.ts-8-})
+src/common/utils/mail/mail.module.ts-9-export class MailModule {}
+--
+src/common/utils/mail/mail.service.ts-1-import { Injectable } from '@nestjs/common';
+src/common/utils/mail/mail.service.ts-2-import { ConfigService } from '@nestjs/config';
+src/common/utils/mail/mail.service.ts:3:import * as nodemailer from 'nodemailer';
+src/common/utils/mail/mail.service.ts-4-import * as fs from 'fs';
+src/common/utils/mail/mail.service.ts-5-import * as path from 'path';
+src/common/utils/mail/mail.service.ts-6-import * as handlebars from 'handlebars';
+src/common/utils/mail/mail.service.ts-7-import { SendMailOptions } from 'src/types';
+src/common/utils/mail/mail.service.ts-8-import type { TemplateDelegate } from 'handlebars';
+src/common/utils/mail/mail.service.ts-9-import { formatDate } from '../date.util';
+src/common/utils/mail/mail.service.ts-10-
+src/common/utils/mail/mail.service.ts-11-@Injectable()
+src/common/utils/mail/mail.service.ts:12:export class MailService {
+src/common/utils/mail/mail.service.ts:13:  private transporter: nodemailer.Transporter;
+src/common/utils/mail/mail.service.ts-14-
+src/common/utils/mail/mail.service.ts-15-  private templateCache = new Map<string, TemplateDelegate>();
+src/common/utils/mail/mail.service.ts-16-  private layoutCache = new Map<string, TemplateDelegate>();
+src/common/utils/mail/mail.service.ts-17-
+src/common/utils/mail/mail.service.ts-18-  constructor(private readonly configService: ConfigService) {
+src/common/utils/mail/mail.service.ts:19:    this.transporter = this.createTransporter();
+src/common/utils/mail/mail.service.ts-20-  }
+src/common/utils/mail/mail.service.ts-21-
+src/common/utils/mail/mail.service.ts-22-  // -------------------------
+src/common/utils/mail/mail.service.ts-23-  // Transporter
+src/common/utils/mail/mail.service.ts-24-  // -------------------------
+src/common/utils/mail/mail.service.ts:25:  private createTransporter() {
+src/common/utils/mail/mail.service.ts:26:    const smtpUser = this.configService.get<string>('SMTP_USER');
+src/common/utils/mail/mail.service.ts:27:    const smtpPass = this.configService.get<string>('SMTP_PASS');
+src/common/utils/mail/mail.service.ts-28-
+src/common/utils/mail/mail.service.ts-29-    if (!smtpUser || !smtpPass) {
+src/common/utils/mail/mail.service.ts:30:      throw new Error('SMTP configuration missing');
+src/common/utils/mail/mail.service.ts-31-    }
+src/common/utils/mail/mail.service.ts-32-
+src/common/utils/mail/mail.service.ts:33:    return nodemailer.createTransport({
+src/common/utils/mail/mail.service.ts:34:      host: this.configService.get('SMTP_HOST') ?? 'smtp.gmail.com',
+src/common/utils/mail/mail.service.ts:35:      port: Number(this.configService.get('SMTP_PORT') ?? 587),
+src/common/utils/mail/mail.service.ts-36-      secure: false,
+src/common/utils/mail/mail.service.ts-37-      auth: {
+src/common/utils/mail/mail.service.ts-38-        user: smtpUser,
+src/common/utils/mail/mail.service.ts-39-        pass: smtpPass,
+src/common/utils/mail/mail.service.ts-40-      },
+src/common/utils/mail/mail.service.ts-41-    });
+src/common/utils/mail/mail.service.ts-42-  }
+src/common/utils/mail/mail.service.ts-43-
+src/common/utils/mail/mail.service.ts-44-  // -------------------------
+src/common/utils/mail/mail.service.ts-45-  // Path resolver (safe)
+src/common/utils/mail/mail.service.ts-46-  // -------------------------
+src/common/utils/mail/mail.service.ts-47-  private getTemplateBasePath() {
+src/common/utils/mail/mail.service.ts-48-    const distTemplatePath = path.resolve(__dirname, '../../../../templates');
+src/common/utils/mail/mail.service.ts-49-    const srcTemplatePath = path.resolve(__dirname, '../../../templates');
+src/common/utils/mail/mail.service.ts-50-
+src/common/utils/mail/mail.service.ts-51-    return fs.existsSync(distTemplatePath) ? distTemplatePath : srcTemplatePath;
+src/common/utils/mail/mail.service.ts-52-  }
+src/common/utils/mail/mail.service.ts-53-
+src/common/utils/mail/mail.service.ts-54-  private getTemplatePath(name: string) {
+src/common/utils/mail/mail.service.ts-55-    return path.resolve(this.getTemplateBasePath(), `${name}.hbs`);
+--
+src/common/utils/mail/mail.service.ts-118-        <html>
+src/common/utils/mail/mail.service.ts-119-          <body>
+src/common/utils/mail/mail.service.ts-120-            ${body}
+src/common/utils/mail/mail.service.ts-121-          </body>
+src/common/utils/mail/mail.service.ts-122-        </html>
+src/common/utils/mail/mail.service.ts-123-      `;
+src/common/utils/mail/mail.service.ts-124-    }
+src/common/utils/mail/mail.service.ts-125-
+src/common/utils/mail/mail.service.ts-126-    return layout({
+src/common/utils/mail/mail.service.ts-127-      body,
+src/common/utils/mail/mail.service.ts-128-      ...meta,
+src/common/utils/mail/mail.service.ts-129-    });
+src/common/utils/mail/mail.service.ts-130-  }
+src/common/utils/mail/mail.service.ts-131-
+src/common/utils/mail/mail.service.ts-132-  // -------------------------
+src/common/utils/mail/mail.service.ts-133-  // Send mail
+src/common/utils/mail/mail.service.ts-134-  // -------------------------
+src/common/utils/mail/mail.service.ts-135-  async sendMail({ to, subject, html }: SendMailOptions) {
+src/common/utils/mail/mail.service.ts-136-    try {
+src/common/utils/mail/mail.service.ts-137-      const from =
+src/common/utils/mail/mail.service.ts:138:        this.configService.get<string>('SMTP_FROM') ??
+src/common/utils/mail/mail.service.ts:139:        this.configService.get<string>('SMTP_USER');
+src/common/utils/mail/mail.service.ts-140-
+src/common/utils/mail/mail.service.ts-141-      const info = await this.transporter.sendMail({
+src/common/utils/mail/mail.service.ts-142-        from,
+src/common/utils/mail/mail.service.ts-143-        to,
+src/common/utils/mail/mail.service.ts-144-        subject,
+src/common/utils/mail/mail.service.ts-145-        html,
+src/common/utils/mail/mail.service.ts-146-      });
+src/common/utils/mail/mail.service.ts-147-
+src/common/utils/mail/mail.service.ts-148-      return { success: true, info };
+src/common/utils/mail/mail.service.ts-149-    } catch (error) {
+src/common/utils/mail/mail.service.ts-150-      return {
+src/common/utils/mail/mail.service.ts-151-        success: false,
+src/common/utils/mail/mail.service.ts-152-        error: error instanceof Error ? error.message : 'Email failed',
+src/common/utils/mail/mail.service.ts-153-      };
+src/common/utils/mail/mail.service.ts-154-    }
+src/common/utils/mail/mail.service.ts-155-  }
+src/common/utils/mail/mail.service.ts-156-
+src/common/utils/mail/mail.service.ts-157-  // -------------------------
+src/common/utils/mail/mail.service.ts-158-  // Emails
+src/common/utils/mail/mail.service.ts-159-  // -------------------------
+--
+src/modules/auth/auth.service.ts-1-import {
+src/modules/auth/auth.service.ts-2-  BadRequestException,
+src/modules/auth/auth.service.ts-3-  ConflictException,
+src/modules/auth/auth.service.ts-4-  Injectable,
+src/modules/auth/auth.service.ts-5-  NotFoundException,
+src/modules/auth/auth.service.ts-6-  UnauthorizedException,
+src/modules/auth/auth.service.ts-7-} from '@nestjs/common';
+src/modules/auth/auth.service.ts-8-import { JwtService } from '@nestjs/jwt';
+src/modules/auth/auth.service.ts-9-import { PrismaService } from 'src/prisma/prisma.service';
+src/modules/auth/auth.service.ts-10-import { sendResponse } from 'src/utils/sendResponse';
+src/modules/auth/auth.service.ts-11-import * as bcrypt from 'bcrypt';
+src/modules/auth/auth.service.ts-12-import { CreateUserByAdminDto, CreateUserDto } from './dto/create-user.dto';
+src/modules/auth/auth.service.ts-13-import { VerifyOtpDto } from './dto/verify-otp.dto';
+src/modules/auth/auth.service.ts-14-import { JwtPayload } from 'src/types';
+src/modules/auth/auth.service.ts-15-import { LoginDto } from './dto/login.dto';
+src/modules/auth/auth.service.ts:16:import { MailService } from 'src/common/utils/mail/mail.service';
+src/modules/auth/auth.service.ts-17-import { Request } from 'express';
+src/modules/auth/auth.service.ts-18-import { MessagingGateway } from '../messaging/messaging.gateway';
+src/modules/auth/auth.service.ts-19-import { Prisma } from '@prisma/client';
+src/modules/auth/auth.service.ts-20-import { AwsS3Service } from 'src/common/upload-file/aws-s3.service';
+src/modules/auth/auth.service.ts-21-
+src/modules/auth/auth.service.ts-22-@Injectable()
+src/modules/auth/auth.service.ts-23-export class AuthService {
+src/modules/auth/auth.service.ts-24-  constructor(
+src/modules/auth/auth.service.ts-25-    private readonly prisma: PrismaService,
+src/modules/auth/auth.service.ts-26-    private jwtService: JwtService,
+src/modules/auth/auth.service.ts:27:    private readonly mail: MailService,
+src/modules/auth/auth.service.ts-28-    private readonly messagingGateway: MessagingGateway,
+src/modules/auth/auth.service.ts-29-    private readonly s3: AwsS3Service,
+src/modules/auth/auth.service.ts-30-  ) {}
+src/modules/auth/auth.service.ts-31-
+src/modules/auth/auth.service.ts-32-  generateJwtToken(payload: JwtPayload) {
+src/modules/auth/auth.service.ts-33-    return this.jwtService.sign({
+src/modules/auth/auth.service.ts-34-      id: payload.id,
+src/modules/auth/auth.service.ts-35-      email: payload.email,
+src/modules/auth/auth.service.ts-36-      role: payload.role,
+src/modules/auth/auth.service.ts-37-      sessionId: payload.sessionId,
+src/modules/auth/auth.service.ts-38-    });
+src/modules/auth/auth.service.ts-39-  }
+src/modules/auth/auth.service.ts-40-
+src/modules/auth/auth.service.ts-41-  private generateOtp() {
+src/modules/auth/auth.service.ts-42-    const otp = Math.floor(100000 + Math.random() * 900000).toString();
+src/modules/auth/auth.service.ts-43-
+src/modules/auth/auth.service.ts-44-    const otpExpiry = new Date(Date.now() + 10 * 60 * 1000); // OTP validity 10 minutes
+src/modules/auth/auth.service.ts-45-
+src/modules/auth/auth.service.ts-46-    return { otp, otpExpiry };
+src/modules/auth/auth.service.ts-47-  }
+--
+src/modules/auth/auth.service.ts-201-          visibilityCredits: 0,
+src/modules/auth/auth.service.ts-202-        },
+src/modules/auth/auth.service.ts-203-      });
+src/modules/auth/auth.service.ts-204-
+src/modules/auth/auth.service.ts-205-      if (referrer && referredByCode) {
+src/modules/auth/auth.service.ts-206-        await tx.userReferral.create({
+src/modules/auth/auth.service.ts-207-          data: {
+src/modules/auth/auth.service.ts-208-            referrerUserId: referrer.id,
+src/modules/auth/auth.service.ts-209-            referredUserId: createdUser.id,
+src/modules/auth/auth.service.ts-210-            codeUsed: referredByCode,
+src/modules/auth/auth.service.ts-211-          },
+src/modules/auth/auth.service.ts-212-        });
+src/modules/auth/auth.service.ts-213-      }
+src/modules/auth/auth.service.ts-214-
+src/modules/auth/auth.service.ts-215-      // UserMatchingProfile is intentionally disabled until the marketplace algorithm rollout.
+src/modules/auth/auth.service.ts-216-
+src/modules/auth/auth.service.ts-217-      // delete previous OTPs (important)
+src/modules/auth/auth.service.ts-218-      await tx.otpToken.deleteMany({
+src/modules/auth/auth.service.ts-219-        where: {
+src/modules/auth/auth.service.ts-220-          email: createUserDto.email,
+src/modules/auth/auth.service.ts:221:          type: 'EMAIL_VERIFICATION',
+src/modules/auth/auth.service.ts-222-          usedAt: null,
+src/modules/auth/auth.service.ts-223-        },
+src/modules/auth/auth.service.ts-224-      });
+src/modules/auth/auth.service.ts-225-
+src/modules/auth/auth.service.ts-226-      await tx.otpToken.create({
+src/modules/auth/auth.service.ts-227-        data: {
+src/modules/auth/auth.service.ts-228-          email: createUserDto.email,
+src/modules/auth/auth.service.ts-229-          tokenHash: otpHash,
+src/modules/auth/auth.service.ts-230-          expiresAt: otpExpiry,
+src/modules/auth/auth.service.ts:231:          type: 'EMAIL_VERIFICATION',
+src/modules/auth/auth.service.ts-232-        },
+src/modules/auth/auth.service.ts-233-      });
+src/modules/auth/auth.service.ts-234-    });
+src/modules/auth/auth.service.ts-235-
+src/modules/auth/auth.service.ts-236-    // 🔥 send email async (DO NOT await)
+src/modules/auth/auth.service.ts-237-    this.mail.sendVerificationEmail(createUserDto.email, {
+src/modules/auth/auth.service.ts-238-      name: createUserDto.name,
+src/modules/auth/auth.service.ts-239-      otp,
+src/modules/auth/auth.service.ts-240-    });
+src/modules/auth/auth.service.ts-241-
+src/modules/auth/auth.service.ts-242-    return sendResponse(
+src/modules/auth/auth.service.ts-243-      'User registered. Check your email for verification OTP.',
+src/modules/auth/auth.service.ts-244-    );
+src/modules/auth/auth.service.ts-245-  }
+src/modules/auth/auth.service.ts-246-
+src/modules/auth/auth.service.ts-247-  async verifyRegisterOtp(payload: VerifyOtpDto) {
+src/modules/auth/auth.service.ts-248-    const user = await this.prisma.user.findUnique({
+src/modules/auth/auth.service.ts-249-      where: { email: payload.email },
+src/modules/auth/auth.service.ts-250-    });
+src/modules/auth/auth.service.ts-251-
+src/modules/auth/auth.service.ts-252-    if (!user) {
+src/modules/auth/auth.service.ts-253-      throw new NotFoundException('User not found');
+src/modules/auth/auth.service.ts-254-    }
+src/modules/auth/auth.service.ts-255-
+src/modules/auth/auth.service.ts-256-    if (user.isVerified) {
+src/modules/auth/auth.service.ts-257-      throw new ConflictException('User already verified');
+src/modules/auth/auth.service.ts-258-    }
+src/modules/auth/auth.service.ts-259-
+src/modules/auth/auth.service.ts-260-    const otpRecord = await this.prisma.otpToken.findFirst({
+src/modules/auth/auth.service.ts-261-      where: {
+src/modules/auth/auth.service.ts-262-        email: payload.email,
+src/modules/auth/auth.service.ts:263:        type: 'EMAIL_VERIFICATION',
+src/modules/auth/auth.service.ts-264-        usedAt: null,
+src/modules/auth/auth.service.ts-265-        expiresAt: { gt: new Date() },
+src/modules/auth/auth.service.ts-266-      },
+src/modules/auth/auth.service.ts-267-      orderBy: { createdAt: 'desc' }, // ✅ always latest OTP
+src/modules/auth/auth.service.ts-268-    });
+src/modules/auth/auth.service.ts-269-
+src/modules/auth/auth.service.ts-270-    if (!otpRecord) {
+src/modules/auth/auth.service.ts-271-      throw new BadRequestException(
+src/modules/auth/auth.service.ts-272-        'OTP expired or not found, please request a new one',
+src/modules/auth/auth.service.ts-273-      );
+src/modules/auth/auth.service.ts-274-    }
+src/modules/auth/auth.service.ts-275-
+src/modules/auth/auth.service.ts-276-    const isOtpValid = await bcrypt.compare(payload.otp, otpRecord.tokenHash);
+src/modules/auth/auth.service.ts-277-
+src/modules/auth/auth.service.ts-278-    // 🔐 OPTIONAL: increment attempts
+src/modules/auth/auth.service.ts-279-    if (!isOtpValid) {
+src/modules/auth/auth.service.ts-280-      throw new BadRequestException('Invalid OTP');
+src/modules/auth/auth.service.ts-281-    }
+src/modules/auth/auth.service.ts-282-
+src/modules/auth/auth.service.ts-283-    const result = await this.prisma.$transaction(async (tx) => {
+src/modules/auth/auth.service.ts-284-      // mark all OTPs as used (invalidate others)
+src/modules/auth/auth.service.ts-285-      await tx.otpToken.updateMany({
+src/modules/auth/auth.service.ts-286-        where: {
+src/modules/auth/auth.service.ts-287-          email: payload.email,
+src/modules/auth/auth.service.ts:288:          type: 'EMAIL_VERIFICATION',
+src/modules/auth/auth.service.ts-289-          usedAt: null,
+src/modules/auth/auth.service.ts-290-        },
+src/modules/auth/auth.service.ts-291-        data: { usedAt: new Date() },
+src/modules/auth/auth.service.ts-292-      });
+src/modules/auth/auth.service.ts-293-
+src/modules/auth/auth.service.ts-294-      const updatedUser = await tx.user.update({
+src/modules/auth/auth.service.ts-295-        where: { email: payload.email },
+src/modules/auth/auth.service.ts-296-        data: {
+src/modules/auth/auth.service.ts-297-          isVerified: true,
+src/modules/auth/auth.service.ts-298-          status: 'ACTIVE',
+src/modules/auth/auth.service.ts-299-        },
+src/modules/auth/auth.service.ts-300-        select: {
+src/modules/auth/auth.service.ts-301-          id: true,
+src/modules/auth/auth.service.ts-302-          name: true,
+src/modules/auth/auth.service.ts-303-          email: true,
+src/modules/auth/auth.service.ts-304-          role: true,
+src/modules/auth/auth.service.ts-305-        },
+src/modules/auth/auth.service.ts-306-      });
+src/modules/auth/auth.service.ts-307-
+src/modules/auth/auth.service.ts-308-      return updatedUser;
+--
+src/modules/auth/auth.service.ts-504-      where: { email },
+src/modules/auth/auth.service.ts-505-      select: {
+src/modules/auth/auth.service.ts-506-        isVerified: true,
+src/modules/auth/auth.service.ts-507-        name: true,
+src/modules/auth/auth.service.ts-508-      },
+src/modules/auth/auth.service.ts-509-    });
+src/modules/auth/auth.service.ts-510-
+src/modules/auth/auth.service.ts-511-    if (!user) {
+src/modules/auth/auth.service.ts-512-      throw new NotFoundException('User not found');
+src/modules/auth/auth.service.ts-513-    }
+src/modules/auth/auth.service.ts-514-
+src/modules/auth/auth.service.ts-515-    if (user.isVerified) {
+src/modules/auth/auth.service.ts-516-      throw new ConflictException('User already verified');
+src/modules/auth/auth.service.ts-517-    }
+src/modules/auth/auth.service.ts-518-
+src/modules/auth/auth.service.ts-519-    const now = new Date();
+src/modules/auth/auth.service.ts-520-
+src/modules/auth/auth.service.ts-521-    const lastOtp = await this.prisma.otpToken.findFirst({
+src/modules/auth/auth.service.ts-522-      where: {
+src/modules/auth/auth.service.ts-523-        email,
+src/modules/auth/auth.service.ts:524:        type: 'EMAIL_VERIFICATION',
+src/modules/auth/auth.service.ts-525-      },
+src/modules/auth/auth.service.ts-526-      orderBy: { createdAt: 'desc' },
+src/modules/auth/auth.service.ts-527-    });
+src/modules/auth/auth.service.ts-528-
+src/modules/auth/auth.service.ts-529-    // 🚫 Cooldown (60 sec)
+src/modules/auth/auth.service.ts-530-    if (lastOtp && now.getTime() - lastOtp.createdAt.getTime() < 60 * 1000) {
+src/modules/auth/auth.service.ts-531-      throw new BadRequestException(
+src/modules/auth/auth.service.ts-532-        'Please wait before requesting another OTP',
+src/modules/auth/auth.service.ts-533-      );
+src/modules/auth/auth.service.ts-534-    }
+src/modules/auth/auth.service.ts-535-
+src/modules/auth/auth.service.ts-536-    const { otp, otpExpiry } = this.generateOtp();
+src/modules/auth/auth.service.ts-537-    const otpHash = await bcrypt.hash(otp, 10);
+src/modules/auth/auth.service.ts-538-
+src/modules/auth/auth.service.ts-539-    await this.prisma.$transaction(async (tx) => {
+src/modules/auth/auth.service.ts-540-      await tx.otpToken.deleteMany({
+src/modules/auth/auth.service.ts-541-        where: {
+src/modules/auth/auth.service.ts-542-          email,
+src/modules/auth/auth.service.ts:543:          type: 'EMAIL_VERIFICATION',
+src/modules/auth/auth.service.ts-544-          usedAt: null,
+src/modules/auth/auth.service.ts-545-        },
+src/modules/auth/auth.service.ts-546-      });
+src/modules/auth/auth.service.ts-547-
+src/modules/auth/auth.service.ts-548-      await tx.otpToken.create({
+src/modules/auth/auth.service.ts-549-        data: {
+src/modules/auth/auth.service.ts-550-          email,
+src/modules/auth/auth.service.ts-551-          tokenHash: otpHash,
+src/modules/auth/auth.service.ts-552-          expiresAt: otpExpiry,
+src/modules/auth/auth.service.ts:553:          type: 'EMAIL_VERIFICATION',
+src/modules/auth/auth.service.ts-554-        },
+src/modules/auth/auth.service.ts-555-      });
+src/modules/auth/auth.service.ts-556-    });
+src/modules/auth/auth.service.ts-557-
+src/modules/auth/auth.service.ts-558-    // 🔥 async email (non-blocking)
+src/modules/auth/auth.service.ts-559-    this.mail.sendVerificationEmail(email, {
+src/modules/auth/auth.service.ts-560-      name: user.name,
+src/modules/auth/auth.service.ts-561-      otp,
+src/modules/auth/auth.service.ts-562-    });
+src/modules/auth/auth.service.ts-563-
+src/modules/auth/auth.service.ts-564-    return sendResponse(
+src/modules/auth/auth.service.ts-565-      'Verification OTP resent successfully. Check your email.',
+src/modules/auth/auth.service.ts-566-    );
+src/modules/auth/auth.service.ts-567-  }
+src/modules/auth/auth.service.ts-568-
+src/modules/auth/auth.service.ts-569-  async logOut(userId: string, sessionId: string) {
+src/modules/auth/auth.service.ts-570-    const result = await this.prisma.session.updateMany({
+src/modules/auth/auth.service.ts-571-      where: {
+src/modules/auth/auth.service.ts-572-        id: sessionId,
+src/modules/auth/auth.service.ts-573-        userId,
+--
+src/modules/auth/password.service.ts-1-import {
+src/modules/auth/password.service.ts-2-  BadRequestException,
+src/modules/auth/password.service.ts-3-  Injectable,
+src/modules/auth/password.service.ts-4-  NotFoundException,
+src/modules/auth/password.service.ts-5-} from '@nestjs/common';
+src/modules/auth/password.service.ts-6-import { PrismaService } from 'src/prisma/prisma.service';
+src/modules/auth/password.service.ts-7-import {
+src/modules/auth/password.service.ts-8-  ChangePasswordDto,
+src/modules/auth/password.service.ts-9-  VerifyForgottenPasswordOtpDto,
+src/modules/auth/password.service.ts-10-} from './dto/change-password.dto';
+src/modules/auth/password.service.ts-11-import * as bcrypt from 'bcrypt';
+src/modules/auth/password.service.ts-12-import { sendResponse } from 'src/utils/sendResponse';
+src/modules/auth/password.service.ts:13:import { MailService } from 'src/common/utils/mail/mail.service';
+src/modules/auth/password.service.ts-14-import { SetPasswordDto } from './dto/set-password.dto';
+src/modules/auth/password.service.ts-15-import { TempPasswordResetDto } from './dto/temp-password-reset.dto';
+src/modules/auth/password.service.ts-16-
+src/modules/auth/password.service.ts-17-@Injectable()
+src/modules/auth/password.service.ts-18-export class PasswordService {
+src/modules/auth/password.service.ts-19-  constructor(
+src/modules/auth/password.service.ts-20-    private readonly prisma: PrismaService,
+src/modules/auth/password.service.ts:21:    private readonly mail: MailService,
+src/modules/auth/password.service.ts-22-  ) {}
+src/modules/auth/password.service.ts-23-
+src/modules/auth/password.service.ts-24-  private generateOtp() {
+src/modules/auth/password.service.ts-25-    const otp = Math.floor(100000 + Math.random() * 900000).toString();
+src/modules/auth/password.service.ts-26-
+src/modules/auth/password.service.ts-27-    const otpExpiry = new Date(Date.now() + 10 * 60 * 1000); // OTP validity 10 minutes
+src/modules/auth/password.service.ts-28-
+src/modules/auth/password.service.ts-29-    return { otp, otpExpiry };
+src/modules/auth/password.service.ts-30-  }
+src/modules/auth/password.service.ts-31-
+src/modules/auth/password.service.ts-32-  async changePassword(payload: ChangePasswordDto, email: string) {
+src/modules/auth/password.service.ts-33-    const isUserExist = await this.prisma.user.findUnique({
+src/modules/auth/password.service.ts-34-      where: { email },
+src/modules/auth/password.service.ts-35-      select: {
+src/modules/auth/password.service.ts-36-        id: true,
+src/modules/auth/password.service.ts-37-        password: true,
+src/modules/auth/password.service.ts-38-      },
+src/modules/auth/password.service.ts-39-    });
+src/modules/auth/password.service.ts-40-
+src/modules/auth/password.service.ts-41-    if (!isUserExist) {
+--
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-1-import {
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-2-  BadRequestException,
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-3-  Injectable,
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-4-  NotFoundException,
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-5-} from '@nestjs/common';
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-6-import { PrismaService } from 'src/prisma/prisma.service';
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-7-import {
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-8-  ApproveWebsiteScreenshotVerificationDto,
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-9-  RejectWebsiteScreenshotVerificationDto,
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-10-} from './dto/verification-response.dto';
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-11-import { sendResponse } from 'src/utils/sendResponse';
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-12-import {
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-13-  Prisma,
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-14-  WebsiteVerificationStatus,
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-15-  WebsiteVerificationType,
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-16-} from '@prisma/client';
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts:17:import { MailService } from 'src/common/utils/mail/mail.service';
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-18-import { AddWebsiteVerificationMetaTagDto } from './dto/add-verification-meta-tag.dto';
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-19-import { AwsS3Service } from 'src/common/upload-file/aws-s3.service';
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-20-import { ReferrerService } from 'src/modules/credit/referrer/referrer.service';
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-21-
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-22-const WEBSITE_VERIFICATION_CONFIG_ID = 'WEBSITE_VERIFICATION_CONFIG';
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-23-
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-24-@Injectable()
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-25-export class WebsiteVerificationAdminService {
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-26-  constructor(
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-27-    private readonly prisma: PrismaService,
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts:28:    private readonly mail: MailService,
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-29-    private readonly s3: AwsS3Service,
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-30-    private readonly referrerService: ReferrerService,
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-31-  ) {}
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-32-
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-33-  async manualApproveWebsiteVerificationRequest(
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-34-    userId: string,
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-35-    payload: ApproveWebsiteScreenshotVerificationDto,
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-36-  ) {
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-37-    const result = await this.prisma.$transaction(
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-38-      async (tx) => {
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-39-        const existingVerification = await tx.websiteVerification.findFirst({
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-40-          where: {
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-41-            websiteId: payload.websiteId,
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-42-            status: {
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-43-              in: ['REQUESTED_FOR_MANUAL_REVIEW', 'PENDING'],
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-44-            },
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-45-            manuallyReviewedByAdminUserId: null,
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-46-          },
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-47-          orderBy: {
+src/modules/website/website-verification/website-verification-admin/website-verification-admin.service.ts-48-            createdAt: 'desc',
+--
+src/modules/website/website-verification/website-verification-dns.service.ts-1-import {
+src/modules/website/website-verification/website-verification-dns.service.ts-2-  BadRequestException,
+src/modules/website/website-verification/website-verification-dns.service.ts-3-  Injectable,
+src/modules/website/website-verification/website-verification-dns.service.ts-4-  NotFoundException,
+src/modules/website/website-verification/website-verification-dns.service.ts-5-  Logger,
+src/modules/website/website-verification/website-verification-dns.service.ts-6-} from '@nestjs/common';
+src/modules/website/website-verification/website-verification-dns.service.ts-7-import { resolveTxt } from 'node:dns/promises';
+src/modules/website/website-verification/website-verification-dns.service.ts-8-import { PrismaService } from 'src/prisma/prisma.service';
+src/modules/website/website-verification/website-verification-dns.service.ts-9-import { sendResponse } from 'src/utils/sendResponse';
+src/modules/website/website-verification/website-verification-dns.service.ts:10:import { MailService } from 'src/common/utils/mail/mail.service';
+src/modules/website/website-verification/website-verification-dns.service.ts-11-import { ReferrerService } from 'src/modules/credit/referrer/referrer.service';
+src/modules/website/website-verification/website-verification-dns.service.ts-12-
+src/modules/website/website-verification/website-verification-dns.service.ts-13-interface DnsConfig {
+src/modules/website/website-verification/website-verification-dns.service.ts-14-  metaName: string;
+src/modules/website/website-verification/website-verification-dns.service.ts-15-  verificationToken: string;
+src/modules/website/website-verification/website-verification-dns.service.ts-16-}
+src/modules/website/website-verification/website-verification-dns.service.ts-17-
+src/modules/website/website-verification/website-verification-dns.service.ts-18-interface DnsVerificationResponseData {
+src/modules/website/website-verification/website-verification-dns.service.ts-19-  checkedAt: string;
+src/modules/website/website-verification/website-verification-dns.service.ts-20-  expected: string;
+src/modules/website/website-verification/website-verification-dns.service.ts-21-  actual: string[];
+src/modules/website/website-verification/website-verification-dns.service.ts-22-  isValid: boolean;
+src/modules/website/website-verification/website-verification-dns.service.ts-23-}
+src/modules/website/website-verification/website-verification-dns.service.ts-24-
+src/modules/website/website-verification/website-verification-dns.service.ts-25-interface UpdateVerificationStatusParams {
+src/modules/website/website-verification/website-verification-dns.service.ts-26-  verificationId: string;
+src/modules/website/website-verification/website-verification-dns.service.ts-27-  websiteId: string;
+src/modules/website/website-verification/website-verification-dns.service.ts-28-  isValid: boolean;
+src/modules/website/website-verification/website-verification-dns.service.ts-29-  expectedRecord: string;
+src/modules/website/website-verification/website-verification-dns.service.ts-30-  records?: string[];
+--
+src/modules/website/website-verification/website-verification-dns.service.ts-34-const WEBSITE_VERIFICATION_CONFIG_ID = 'WEBSITE_VERIFICATION_CONFIG';
+src/modules/website/website-verification/website-verification-dns.service.ts-35-
+src/modules/website/website-verification/website-verification-dns.service.ts-36-// DNS TXT record is the most reliable and trustworthy method for verifying a website in this platform.
+src/modules/website/website-verification/website-verification-dns.service.ts-37-//
+src/modules/website/website-verification/website-verification-dns.service.ts-38-// Unlike HTML-based verification, DNS verification is not affected by web servers, frontend changes,
+src/modules/website/website-verification/website-verification-dns.service.ts-39-// or anti-bot systems (e.g., Cloudflare or WAF protection).
+src/modules/website/website-verification/website-verification-dns.service.ts-40-//
+src/modules/website/website-verification/website-verification-dns.service.ts-41-// However, DNS propagation is not instantaneous. Changes to DNS TXT records may take time to
+src/modules/website/website-verification/website-verification-dns.service.ts-42-// propagate across global DNS resolvers, typically up to 48 hours in some cases.
+src/modules/website/website-verification/website-verification-dns.service.ts-43-//
+src/modules/website/website-verification/website-verification-dns.service.ts-44-// During this propagation period, the website verification status will remain in a PENDING state.
+src/modules/website/website-verification/website-verification-dns.service.ts-45-// Once the DNS TXT record becomes visible and matches the expected value, the verification will
+src/modules/website/website-verification/website-verification-dns.service.ts-46-// automatically transition to SUCCESS. If it never matches, it will eventually be marked as FAILED
+src/modules/website/website-verification/website-verification-dns.service.ts-47-// after verification attempts or retry cycles are completed.
+src/modules/website/website-verification/website-verification-dns.service.ts-48-@Injectable()
+src/modules/website/website-verification/website-verification-dns.service.ts-49-export class WebsiteVerificationDnsService {
+src/modules/website/website-verification/website-verification-dns.service.ts-50-  private readonly logger = new Logger(WebsiteVerificationDnsService.name);
+src/modules/website/website-verification/website-verification-dns.service.ts-51-
+src/modules/website/website-verification/website-verification-dns.service.ts-52-  constructor(
+src/modules/website/website-verification/website-verification-dns.service.ts-53-    private readonly prisma: PrismaService,
+src/modules/website/website-verification/website-verification-dns.service.ts:54:    private readonly mail: MailService,
+src/modules/website/website-verification/website-verification-dns.service.ts-55-    private readonly referrerService: ReferrerService,
+src/modules/website/website-verification/website-verification-dns.service.ts-56-  ) {}
+src/modules/website/website-verification/website-verification-dns.service.ts-57-
+src/modules/website/website-verification/website-verification-dns.service.ts-58-  async requestForDnsVerification(websiteId: string, userId: string) {
+src/modules/website/website-verification/website-verification-dns.service.ts-59-    const website = await this.getWebsiteOrThrow(websiteId);
+src/modules/website/website-verification/website-verification-dns.service.ts-60-
+src/modules/website/website-verification/website-verification-dns.service.ts-61-    const config = await this.getDnsConfigOrThrow();
+src/modules/website/website-verification/website-verification-dns.service.ts-62-    const expectedRecord = this.buildExpectedRecord(config);
+src/modules/website/website-verification/website-verification-dns.service.ts-63-
+src/modules/website/website-verification/website-verification-dns.service.ts-64-    let records: string[] | undefined;
+src/modules/website/website-verification/website-verification-dns.service.ts-65-    let isValid = false;
+src/modules/website/website-verification/website-verification-dns.service.ts-66-    let fetchError: Error | undefined;
+src/modules/website/website-verification/website-verification-dns.service.ts-67-
+src/modules/website/website-verification/website-verification-dns.service.ts-68-    const result = await this.prisma.$transaction(async (tx) => {
+src/modules/website/website-verification/website-verification-dns.service.ts-69-      const existing = await tx.websiteVerification.findFirst({
+src/modules/website/website-verification/website-verification-dns.service.ts-70-        where: {
+src/modules/website/website-verification/website-verification-dns.service.ts-71-          websiteId,
+src/modules/website/website-verification/website-verification-dns.service.ts-72-          status: {
+src/modules/website/website-verification/website-verification-dns.service.ts-73-            in: ['PENDING', 'REQUESTED_FOR_MANUAL_REVIEW'],
+src/modules/website/website-verification/website-verification-dns.service.ts-74-          },
+--
+src/modules/website/website-verification/website-verification-meta.service.ts-1-import {
+src/modules/website/website-verification/website-verification-meta.service.ts-2-  BadRequestException,
+src/modules/website/website-verification/website-verification-meta.service.ts-3-  Injectable,
+src/modules/website/website-verification/website-verification-meta.service.ts-4-  NotFoundException,
+src/modules/website/website-verification/website-verification-meta.service.ts-5-  Logger,
+src/modules/website/website-verification/website-verification-meta.service.ts-6-} from '@nestjs/common';
+src/modules/website/website-verification/website-verification-meta.service.ts-7-import { PrismaService } from 'src/prisma/prisma.service';
+src/modules/website/website-verification/website-verification-meta.service.ts-8-import axios from 'axios';
+src/modules/website/website-verification/website-verification-meta.service.ts-9-import * as cheerio from 'cheerio';
+src/modules/website/website-verification/website-verification-meta.service.ts-10-import { sendResponse } from 'src/utils/sendResponse';
+src/modules/website/website-verification/website-verification-meta.service.ts:11:import { MailService } from 'src/common/utils/mail/mail.service';
+src/modules/website/website-verification/website-verification-meta.service.ts-12-import { ReferrerService } from 'src/modules/credit/referrer/referrer.service';
+src/modules/website/website-verification/website-verification-meta.service.ts-13-
+src/modules/website/website-verification/website-verification-meta.service.ts-14-interface MetaConfig {
+src/modules/website/website-verification/website-verification-meta.service.ts-15-  metaName: string;
+src/modules/website/website-verification/website-verification-meta.service.ts-16-  verificationToken: string;
+src/modules/website/website-verification/website-verification-meta.service.ts-17-}
+src/modules/website/website-verification/website-verification-meta.service.ts-18-
+src/modules/website/website-verification/website-verification-meta.service.ts-19-interface FetchResult {
+src/modules/website/website-verification/website-verification-meta.service.ts-20-  html: string;
+src/modules/website/website-verification/website-verification-meta.service.ts-21-  verifiedDomain: string;
+src/modules/website/website-verification/website-verification-meta.service.ts-22-}
+src/modules/website/website-verification/website-verification-meta.service.ts-23-
+src/modules/website/website-verification/website-verification-meta.service.ts-24-interface MetaVerificationResponseData {
+src/modules/website/website-verification/website-verification-meta.service.ts-25-  checkedAt: string;
+src/modules/website/website-verification/website-verification-meta.service.ts-26-  metaName: string;
+src/modules/website/website-verification/website-verification-meta.service.ts-27-  expectedToken: string;
+src/modules/website/website-verification/website-verification-meta.service.ts-28-  verifiedDomain?: string;
+src/modules/website/website-verification/website-verification-meta.service.ts-29-  isValid: boolean;
+src/modules/website/website-verification/website-verification-meta.service.ts-30-}
+src/modules/website/website-verification/website-verification-meta.service.ts-31-
+--
+src/modules/website/website-verification/website-verification-meta.service.ts-43-// However, this approach is less reliable in real-world environments because many websites
+src/modules/website/website-verification/website-verification-meta.service.ts-44-// are protected by anti-bot systems (e.g., Cloudflare, WAFs) that may block or alter server-side requests.
+src/modules/website/website-verification/website-verification-meta.service.ts-45-//
+src/modules/website/website-verification/website-verification-meta.service.ts-46-// As a result, verification may fail unless the user disables bot protection, firewall rules,
+src/modules/website/website-verification/website-verification-meta.service.ts-47-// or allows automated access to the website.
+src/modules/website/website-verification/website-verification-meta.service.ts-48-//
+src/modules/website/website-verification/website-verification-meta.service.ts-49-// In contrast, DNS TXT record verification is more stable and trustworthy because it is:
+src/modules/website/website-verification/website-verification-meta.service.ts-50-// - Not affected by web application firewalls or bot protection
+src/modules/website/website-verification/website-verification-meta.service.ts-51-// - Globally distributed and cached via DNS infrastructure
+src/modules/website/website-verification/website-verification-meta.service.ts-52-// - Less likely to be blocked or manipulated at request time
+src/modules/website/website-verification/website-verification-meta.service.ts-53-//
+src/modules/website/website-verification/website-verification-meta.service.ts-54-// For these reasons, DNS-based verification is generally preferred for production-grade verification flows.
+src/modules/website/website-verification/website-verification-meta.service.ts-55-
+src/modules/website/website-verification/website-verification-meta.service.ts-56-@Injectable()
+src/modules/website/website-verification/website-verification-meta.service.ts-57-export class WebsiteVerificationMetaService {
+src/modules/website/website-verification/website-verification-meta.service.ts-58-  private readonly logger = new Logger(WebsiteVerificationMetaService.name);
+src/modules/website/website-verification/website-verification-meta.service.ts-59-  private readonly VERIFICATION_CONFIG_ID = 'WEBSITE_VERIFICATION_CONFIG';
+src/modules/website/website-verification/website-verification-meta.service.ts-60-
+src/modules/website/website-verification/website-verification-meta.service.ts-61-  constructor(
+src/modules/website/website-verification/website-verification-meta.service.ts-62-    private readonly prisma: PrismaService,
+src/modules/website/website-verification/website-verification-meta.service.ts:63:    private readonly mail: MailService,
+src/modules/website/website-verification/website-verification-meta.service.ts-64-    private readonly referrerService: ReferrerService,
+src/modules/website/website-verification/website-verification-meta.service.ts-65-  ) {}
+src/modules/website/website-verification/website-verification-meta.service.ts-66-
+src/modules/website/website-verification/website-verification-meta.service.ts-67-  async requestForMetaTagVerification(websiteId: string, userId: string) {
+src/modules/website/website-verification/website-verification-meta.service.ts-68-    const website = await this.getWebsiteOrThrow(websiteId);
+src/modules/website/website-verification/website-verification-meta.service.ts-69-    await this.assertNoPendingVerification(websiteId);
+src/modules/website/website-verification/website-verification-meta.service.ts-70-
+src/modules/website/website-verification/website-verification-meta.service.ts-71-    const metaConfig = await this.getMetaConfigOrThrow();
+src/modules/website/website-verification/website-verification-meta.service.ts-72-
+src/modules/website/website-verification/website-verification-meta.service.ts-73-    const verification = await this.prisma.websiteVerification.create({
+src/modules/website/website-verification/website-verification-meta.service.ts-74-      data: {
+src/modules/website/website-verification/website-verification-meta.service.ts-75-        websiteId,
+src/modules/website/website-verification/website-verification-meta.service.ts-76-        requestedByUserId: userId,
+src/modules/website/website-verification/website-verification-meta.service.ts-77-        status: 'PENDING',
+src/modules/website/website-verification/website-verification-meta.service.ts-78-        type: 'HTML_META_TAG',
+src/modules/website/website-verification/website-verification-meta.service.ts-79-      },
+src/modules/website/website-verification/website-verification-meta.service.ts-80-    });
+src/modules/website/website-verification/website-verification-meta.service.ts-81-
+src/modules/website/website-verification/website-verification-meta.service.ts-82-    let fetchResult: FetchResult | undefined;
+src/modules/website/website-verification/website-verification-meta.service.ts-83-    let isValid = false;
+
+=== TEST ENVIRONMENT MAIL OVERRIDES ===
+test/e2e/global-setup.ts-199-    flags: 'w',
+test/e2e/global-setup.ts-200-  });
+test/e2e/global-setup.ts-201-
+test/e2e/global-setup.ts-202-  const port = parsedBackendUrl.port || '5001';
+test/e2e/global-setup.ts-203-
+test/e2e/global-setup.ts-204-  const backend = spawn(
+test/e2e/global-setup.ts-205-    process.execPath,
+test/e2e/global-setup.ts-206-    ['-r', 'ts-node/register', '-r', 'tsconfig-paths/register', 'src/main.ts'],
+test/e2e/global-setup.ts-207-    {
+test/e2e/global-setup.ts-208-      cwd: process.cwd(),
+test/e2e/global-setup.ts-209-      env: {
+test/e2e/global-setup.ts-210-        ...process.env,
+test/e2e/global-setup.ts:211:        NODE_ENV: 'test',
+test/e2e/global-setup.ts-212-        PORT: port,
+test/e2e/global-setup.ts-213-        BACKEND_URL: backendUrl,
+test/e2e/global-setup.ts-214-      },
+test/e2e/global-setup.ts-215-      stdio: ['ignore', 'pipe', 'pipe'],
+test/e2e/global-setup.ts-216-    },
+test/e2e/global-setup.ts-217-  );
+test/e2e/global-setup.ts-218-
+test/e2e/global-setup.ts-219-  backend.stdout.pipe(logStream, {
+test/e2e/global-setup.ts-220-    end: false,
+test/e2e/global-setup.ts-221-  });
+test/e2e/global-setup.ts-222-
+test/e2e/global-setup.ts-223-  backend.stderr.pipe(logStream, {
+--
+test/e2e/marketplace-algorithm.api.spec.ts-741-        application.providerWebsiteId ===
+test/e2e/marketplace-algorithm.api.spec.ts-742-        MARKETPLACE_E2E_IDS.activeProviderWebsiteId,
+test/e2e/marketplace-algorithm.api.spec.ts-743-    );
+test/e2e/marketplace-algorithm.api.spec.ts-744-
+test/e2e/marketplace-algorithm.api.spec.ts-745-    expect(activeProviderApplications).toHaveLength(1);
+test/e2e/marketplace-algorithm.api.spec.ts-746-  });
+test/e2e/marketplace-algorithm.api.spec.ts-747-  test('6. TC-WF-001 Provider Password Login & Current User Contract', async ({
+test/e2e/marketplace-algorithm.api.spec.ts-748-    request,
+test/e2e/marketplace-algorithm.api.spec.ts-749-  }) => {
+test/e2e/marketplace-algorithm.api.spec.ts-750-    await assertPasswordLoginWorkflow(request, {
+test/e2e/marketplace-algorithm.api.spec.ts-751-      testId: 'TC-WF-001',
+test/e2e/marketplace-algorithm.api.spec.ts-752-      actorLabel: 'Provider',
+test/e2e/marketplace-algorithm.api.spec.ts:753:      email: 'provider.active.e2e@backlyst.test',
+test/e2e/marketplace-algorithm.api.spec.ts-754-      expectedName: 'Active E2E Provider',
+test/e2e/marketplace-algorithm.api.spec.ts-755-      expectedRole: 'USER',
+test/e2e/marketplace-algorithm.api.spec.ts-756-    });
+test/e2e/marketplace-algorithm.api.spec.ts-757-  });
+test/e2e/marketplace-algorithm.api.spec.ts-758-
+test/e2e/marketplace-algorithm.api.spec.ts-759-  test('7. TC-WF-002 Requester Password Login & Current User Contract', async ({
+test/e2e/marketplace-algorithm.api.spec.ts-760-    request,
+test/e2e/marketplace-algorithm.api.spec.ts-761-  }) => {
+test/e2e/marketplace-algorithm.api.spec.ts-762-    await assertPasswordLoginWorkflow(request, {
+test/e2e/marketplace-algorithm.api.spec.ts-763-      testId: 'TC-WF-002',
+test/e2e/marketplace-algorithm.api.spec.ts-764-      actorLabel: 'Requester',
+test/e2e/marketplace-algorithm.api.spec.ts:765:      email: 'requester.e2e@backlyst.test',
+test/e2e/marketplace-algorithm.api.spec.ts-766-      expectedName: 'E2E Test Requester',
+test/e2e/marketplace-algorithm.api.spec.ts-767-      expectedRole: 'USER',
+test/e2e/marketplace-algorithm.api.spec.ts-768-    });
+test/e2e/marketplace-algorithm.api.spec.ts-769-  });
+test/e2e/marketplace-algorithm.api.spec.ts-770-  test('8. TC-WF-003 Administrator Password Login & Current User Contract', async ({
+test/e2e/marketplace-algorithm.api.spec.ts-771-    request,
+test/e2e/marketplace-algorithm.api.spec.ts-772-  }) => {
+test/e2e/marketplace-algorithm.api.spec.ts-773-    await assertPasswordLoginWorkflow(request, {
+test/e2e/marketplace-algorithm.api.spec.ts-774-      testId: 'TC-WF-003',
+test/e2e/marketplace-algorithm.api.spec.ts-775-      actorLabel: 'Administrator',
+test/e2e/marketplace-algorithm.api.spec.ts:776:      email: 'admin.e2e@backlyst.test',
+test/e2e/marketplace-algorithm.api.spec.ts-777-      expectedName: 'E2E Test Administrator',
+test/e2e/marketplace-algorithm.api.spec.ts-778-      expectedRole: 'ADMIN',
+test/e2e/marketplace-algorithm.api.spec.ts-779-    });
+test/e2e/marketplace-algorithm.api.spec.ts-780-  });
+test/e2e/marketplace-algorithm.api.spec.ts-781-  test('9. TC-WF-004 Logout Authenticated Actor', async ({ request }) => {
+test/e2e/marketplace-algorithm.api.spec.ts:782:    const email = 'provider.active.e2e@backlyst.test';
+test/e2e/marketplace-algorithm.api.spec.ts-783-    const userAgent = `Backlyst-Marketplace-E2E/TC-WF-004-${Date.now()}`;
+test/e2e/marketplace-algorithm.api.spec.ts-784-
+test/e2e/marketplace-algorithm.api.spec.ts-785-    const provider = await prisma.user.findUniqueOrThrow({
+test/e2e/marketplace-algorithm.api.spec.ts-786-      where: {
+test/e2e/marketplace-algorithm.api.spec.ts-787-        email,
+test/e2e/marketplace-algorithm.api.spec.ts-788-      },
+test/e2e/marketplace-algorithm.api.spec.ts-789-      select: {
+test/e2e/marketplace-algorithm.api.spec.ts-790-        id: true,
+test/e2e/marketplace-algorithm.api.spec.ts-791-      },
+test/e2e/marketplace-algorithm.api.spec.ts-792-    });
+test/e2e/marketplace-algorithm.api.spec.ts-793-
+test/e2e/marketplace-algorithm.api.spec.ts-794-    const activeSessionsBefore = await prisma.session.count({
+--
+test/e2e/marketplace-algorithm.api.spec.ts-905-
+test/e2e/marketplace-algorithm.api.spec.ts-906-    const existingSessionResponse = await request.get('/auth/me', {
+test/e2e/marketplace-algorithm.api.spec.ts-907-      headers: {
+test/e2e/marketplace-algorithm.api.spec.ts-908-        Authorization: `Bearer ${activeProviderToken}`,
+test/e2e/marketplace-algorithm.api.spec.ts-909-      },
+test/e2e/marketplace-algorithm.api.spec.ts-910-    });
+test/e2e/marketplace-algorithm.api.spec.ts-911-
+test/e2e/marketplace-algorithm.api.spec.ts-912-    expect(existingSessionResponse.status()).toBe(200);
+test/e2e/marketplace-algorithm.api.spec.ts-913-  });
+test/e2e/marketplace-algorithm.api.spec.ts-914-  test('10. TC-WF-005 Admin Creates Fixed User', async ({ request }) => {
+test/e2e/marketplace-algorithm.api.spec.ts-915-    const fixedUser = {
+test/e2e/marketplace-algorithm.api.spec.ts-916-      name: 'E2E Fixed Administrator',
+test/e2e/marketplace-algorithm.api.spec.ts:917:      email: 'fixed.admin.e2e@backlyst.test',
+test/e2e/marketplace-algorithm.api.spec.ts-918-      password: 'FixedPassword123!',
+test/e2e/marketplace-algorithm.api.spec.ts-919-      role: 'ADMIN',
+test/e2e/marketplace-algorithm.api.spec.ts-920-    };
+test/e2e/marketplace-algorithm.api.spec.ts-921-
+test/e2e/marketplace-algorithm.api.spec.ts-922-    const existingUser = await prisma.user.findUnique({
+test/e2e/marketplace-algorithm.api.spec.ts-923-      where: {
+test/e2e/marketplace-algorithm.api.spec.ts-924-        email: fixedUser.email,
+test/e2e/marketplace-algorithm.api.spec.ts-925-      },
+test/e2e/marketplace-algorithm.api.spec.ts-926-    });
+test/e2e/marketplace-algorithm.api.spec.ts-927-
+test/e2e/marketplace-algorithm.api.spec.ts-928-    expect(existingUser).toBeNull();
+test/e2e/marketplace-algorithm.api.spec.ts-929-
+--
+test/run-marketplace-e2e.ts-30-
+test/run-marketplace-e2e.ts-31-  if (!ALLOWED_DATABASE_HOSTS.has(databaseUrl.hostname)) {
+test/run-marketplace-e2e.ts-32-    throw new Error(
+test/run-marketplace-e2e.ts-33-      `Marketplace E2E startup refused: database host "${databaseUrl.hostname}" is not an approved local host.`,
+test/run-marketplace-e2e.ts-34-    );
+test/run-marketplace-e2e.ts-35-  }
+test/run-marketplace-e2e.ts-36-
+test/run-marketplace-e2e.ts-37-  databaseUrl.pathname = `/${E2E_DATABASE_NAME}`;
+test/run-marketplace-e2e.ts-38-  databaseUrl.searchParams.set('schema', 'public');
+test/run-marketplace-e2e.ts-39-
+test/run-marketplace-e2e.ts-40-  return {
+test/run-marketplace-e2e.ts-41-    ...process.env,
+test/run-marketplace-e2e.ts:42:    NODE_ENV: 'test',
+test/run-marketplace-e2e.ts-43-    ALLOW_E2E_DATABASE_RESET: 'true',
+test/run-marketplace-e2e.ts-44-    DATABASE_URL: databaseUrl.toString(),
+test/run-marketplace-e2e.ts-45-    BACKEND_URL:
+test/run-marketplace-e2e.ts-46-      process.env.MARKETPLACE_E2E_BACKEND_URL ?? 'http://localhost:5001',
+test/run-marketplace-e2e.ts-47-  };
+test/run-marketplace-e2e.ts-48-}
+test/run-marketplace-e2e.ts-49-
+test/run-marketplace-e2e.ts-50-export function runMarketplaceE2E(): number {
+test/run-marketplace-e2e.ts-51-  const environment = resolveMarketplaceE2EEnvironment();
+test/run-marketplace-e2e.ts-52-  const resolvedDatabase = new URL(environment.DATABASE_URL as string);
+test/run-marketplace-e2e.ts-53-
+test/run-marketplace-e2e.ts-54-  console.log(
+--
+test/support/e2e-database-guard.ts-2-const ALLOWED_HOSTS = new Set(['localhost', '127.0.0.1', '::1']);
+test/support/e2e-database-guard.ts-3-
+test/support/e2e-database-guard.ts-4-export interface SafeE2EDatabaseIdentity {
+test/support/e2e-database-guard.ts-5-  host: string;
+test/support/e2e-database-guard.ts-6-  port: string;
+test/support/e2e-database-guard.ts-7-  database: string;
+test/support/e2e-database-guard.ts-8-  schema: string;
+test/support/e2e-database-guard.ts-9-}
+test/support/e2e-database-guard.ts-10-
+test/support/e2e-database-guard.ts-11-export function assertSafeE2EDatabase(
+test/support/e2e-database-guard.ts-12-  databaseUrl: string | undefined = process.env.DATABASE_URL,
+test/support/e2e-database-guard.ts-13-): SafeE2EDatabaseIdentity {
+test/support/e2e-database-guard.ts:14:  if (process.env.NODE_ENV !== 'test') {
+test/support/e2e-database-guard.ts-15-    throw new Error(
+test/support/e2e-database-guard.ts:16:      `E2E database operation refused: NODE_ENV must be "test", received "${process.env.NODE_ENV ?? 'undefined'}".`,
+test/support/e2e-database-guard.ts-17-    );
+test/support/e2e-database-guard.ts-18-  }
+test/support/e2e-database-guard.ts-19-
+test/support/e2e-database-guard.ts-20-  if (process.env.ALLOW_E2E_DATABASE_RESET !== 'true') {
+test/support/e2e-database-guard.ts-21-    throw new Error(
+test/support/e2e-database-guard.ts-22-      'E2E database operation refused: ALLOW_E2E_DATABASE_RESET must equal "true".',
+test/support/e2e-database-guard.ts-23-    );
+test/support/e2e-database-guard.ts-24-  }
+test/support/e2e-database-guard.ts-25-
+test/support/e2e-database-guard.ts-26-  if (!databaseUrl) {
+test/support/e2e-database-guard.ts-27-    throw new Error(
+test/support/e2e-database-guard.ts-28-      'E2E database operation refused: DATABASE_URL is missing.',
+--
+test/marketplace-seed.ts-81-        subscriptionTaskCredits,
+test/marketplace-seed.ts-82-        earnedTaskCredits: 0,
+test/marketplace-seed.ts-83-        allocatedPurchasedCredits: 0,
+test/marketplace-seed.ts-84-        allocatedReferralCredits: 0,
+test/marketplace-seed.ts-85-        visibilityCredits: 200,
+test/marketplace-seed.ts-86-        visibilityActiveUntil,
+test/marketplace-seed.ts-87-      },
+test/marketplace-seed.ts-88-    });
+test/marketplace-seed.ts-89-  };
+test/marketplace-seed.ts-90-
+test/marketplace-seed.ts-91-  // Deterministic administrator fixture for TC-WF-003.
+test/marketplace-seed.ts-92-  await prisma.user.upsert({
+test/marketplace-seed.ts:93:    where: { email: 'admin.e2e@backlyst.test' },
+test/marketplace-seed.ts-94-    create: {
+test/marketplace-seed.ts-95-      name: 'E2E Test Administrator',
+test/marketplace-seed.ts:96:      email: 'admin.e2e@backlyst.test',
+test/marketplace-seed.ts-97-      password: passwordHash,
+test/marketplace-seed.ts-98-      role: UserRole.ADMIN,
+test/marketplace-seed.ts-99-      isVerified: true,
+test/marketplace-seed.ts-100-      status: 'ACTIVE',
+test/marketplace-seed.ts-101-    },
+test/marketplace-seed.ts-102-    update: {
+test/marketplace-seed.ts-103-      password: passwordHash,
+test/marketplace-seed.ts-104-      role: UserRole.ADMIN,
+test/marketplace-seed.ts-105-      isVerified: true,
+test/marketplace-seed.ts-106-      isDeleted: false,
+test/marketplace-seed.ts-107-      status: 'ACTIVE',
+test/marketplace-seed.ts-108-    },
+test/marketplace-seed.ts-109-  });
+test/marketplace-seed.ts-110-
+test/marketplace-seed.ts-111-  // 1. Seed Requester User & Credit Wallet
+test/marketplace-seed.ts-112-  const requester = await prisma.user.upsert({
+test/marketplace-seed.ts:113:    where: { email: 'requester.e2e@backlyst.test' },
+test/marketplace-seed.ts-114-    create: {
+test/marketplace-seed.ts-115-      name: 'E2E Test Requester',
+test/marketplace-seed.ts:116:      email: 'requester.e2e@backlyst.test',
+test/marketplace-seed.ts-117-      password: passwordHash,
+test/marketplace-seed.ts-118-      role: UserRole.USER,
+test/marketplace-seed.ts-119-      isVerified: true,
+test/marketplace-seed.ts-120-      status: 'ACTIVE',
+test/marketplace-seed.ts-121-    },
+test/marketplace-seed.ts-122-    update: { password: passwordHash, status: 'ACTIVE' },
+test/marketplace-seed.ts-123-  });
+test/marketplace-seed.ts-124-
+test/marketplace-seed.ts-125-  await prisma.userCreditWallet.upsert({
+test/marketplace-seed.ts-126-    where: { userId: requester.id },
+test/marketplace-seed.ts-127-    create: {
+test/marketplace-seed.ts-128-      userId: requester.id,
+--
+test/marketplace-seed.ts-163-      websiteId: requesterWebsite.id,
+test/marketplace-seed.ts-164-      userId: requester.id,
+test/marketplace-seed.ts-165-      visibilityScore: 80,
+test/marketplace-seed.ts-166-      opportunityScore: 80,
+test/marketplace-seed.ts-167-      reputationScore: 85,
+test/marketplace-seed.ts-168-      marketplaceStatus: WebsiteMarketplaceStatus.ACTIVE,
+test/marketplace-seed.ts-169-    },
+test/marketplace-seed.ts-170-    update: {},
+test/marketplace-seed.ts-171-  });
+test/marketplace-seed.ts-172-
+test/marketplace-seed.ts-173-  // 3. Seed Active Provider User & Website Profile
+test/marketplace-seed.ts-174-  const providerActive = await prisma.user.upsert({
+test/marketplace-seed.ts:175:    where: { email: 'provider.active.e2e@backlyst.test' },
+test/marketplace-seed.ts-176-    create: {
+test/marketplace-seed.ts-177-      name: 'Active E2E Provider',
+test/marketplace-seed.ts:178:      email: 'provider.active.e2e@backlyst.test',
+test/marketplace-seed.ts-179-      password: passwordHash,
+test/marketplace-seed.ts-180-      role: UserRole.USER,
+test/marketplace-seed.ts-181-      isVerified: true,
+test/marketplace-seed.ts-182-      status: 'ACTIVE',
+test/marketplace-seed.ts-183-    },
+test/marketplace-seed.ts-184-    update: { password: passwordHash, status: 'ACTIVE' },
+test/marketplace-seed.ts-185-  });
+test/marketplace-seed.ts-186-
+test/marketplace-seed.ts-187-  const providerActiveWebsite = await prisma.website.upsert({
+test/marketplace-seed.ts-188-    where: { id: MARKETPLACE_E2E_IDS.activeProviderWebsiteId },
+test/marketplace-seed.ts-189-    create: {
+test/marketplace-seed.ts-190-      id: MARKETPLACE_E2E_IDS.activeProviderWebsiteId,
+--
+test/marketplace-seed.ts-212-      reputationScore: 90,
+test/marketplace-seed.ts-213-      qualityScore: 92,
+test/marketplace-seed.ts-214-      marketplaceStatus: WebsiteMarketplaceStatus.ACTIVE,
+test/marketplace-seed.ts-215-    },
+test/marketplace-seed.ts-216-    update: {
+test/marketplace-seed.ts-217-      marketplaceStatus: WebsiteMarketplaceStatus.ACTIVE,
+test/marketplace-seed.ts-218-      visibilityScore: 90,
+test/marketplace-seed.ts-219-    },
+test/marketplace-seed.ts-220-  });
+test/marketplace-seed.ts-221-
+test/marketplace-seed.ts-222-  // 4. Seed Restricted Provider User & Website Profile (Edge Case / Algorithmic Suppression)
+test/marketplace-seed.ts-223-  const providerRestricted = await prisma.user.upsert({
+test/marketplace-seed.ts:224:    where: { email: 'provider.restricted.e2e@backlyst.test' },
+test/marketplace-seed.ts-225-    create: {
+test/marketplace-seed.ts-226-      name: 'Restricted E2E Provider',
+test/marketplace-seed.ts:227:      email: 'provider.restricted.e2e@backlyst.test',
+test/marketplace-seed.ts-228-      password: passwordHash,
+test/marketplace-seed.ts-229-      role: UserRole.USER,
+test/marketplace-seed.ts-230-      isVerified: true,
+test/marketplace-seed.ts-231-      status: 'ACTIVE',
+test/marketplace-seed.ts-232-    },
+test/marketplace-seed.ts-233-    update: { password: passwordHash, status: 'ACTIVE' },
+test/marketplace-seed.ts-234-  });
+test/marketplace-seed.ts-235-
+test/marketplace-seed.ts-236-  const providerRestrictedWebsite = await prisma.website.upsert({
+test/marketplace-seed.ts-237-    where: { id: MARKETPLACE_E2E_IDS.restrictedProviderWebsiteId },
+test/marketplace-seed.ts-238-    create: {
+test/marketplace-seed.ts-239-      id: MARKETPLACE_E2E_IDS.restrictedProviderWebsiteId,
+--
+src/modules/task/market-algoritm/test-concurrency-script.ts-12-        return Promise.resolve({ decision: 'REJECTED', publicMessage: 'Limit reached', rulesFailed: ['DAILY_LIMIT'], rulesPassed: [], context: input.stage });
+src/modules/task/market-algoritm/test-concurrency-script.ts-13-      }
+src/modules/task/market-algoritm/test-concurrency-script.ts-14-      return Promise.resolve({ decision: 'APPROVED', publicMessage: 'OK', rulesFailed: [], rulesPassed: [], context: input.stage });
+src/modules/task/market-algoritm/test-concurrency-script.ts-15-    }
+src/modules/task/market-algoritm/test-concurrency-script.ts-16-  } as unknown as ValidationEngine;
+src/modules/task/market-algoritm/test-concurrency-script.ts-17-
+src/modules/task/market-algoritm/test-concurrency-script.ts-18-  const service = new DomainInteractionRecorderService(mockValidationEngine);
+src/modules/task/market-algoritm/test-concurrency-script.ts-19-
+src/modules/task/market-algoritm/test-concurrency-script.ts-20-  const providerDomain = `provider-${Date.now()}.com`;
+src/modules/task/market-algoritm/test-concurrency-script.ts-21-  
+src/modules/task/market-algoritm/test-concurrency-script.ts-22-  const user = await prisma.user.create({
+src/modules/task/market-algoritm/test-concurrency-script.ts-23-    data: {
+src/modules/task/market-algoritm/test-concurrency-script.ts:24:      email: `test-${Date.now()}@example.com`,
+src/modules/task/market-algoritm/test-concurrency-script.ts-25-      name: 'Test',
+src/modules/task/market-algoritm/test-concurrency-script.ts-26-    }
+src/modules/task/market-algoritm/test-concurrency-script.ts-27-  });
+src/modules/task/market-algoritm/test-concurrency-script.ts-28-
+src/modules/task/market-algoritm/test-concurrency-script.ts-29-  const provider = await prisma.website.create({
+src/modules/task/market-algoritm/test-concurrency-script.ts-30-    data: {
+src/modules/task/market-algoritm/test-concurrency-script.ts-31-      websiteUrl: `https://${providerDomain}`,
+src/modules/task/market-algoritm/test-concurrency-script.ts-32-      rootDomain: providerDomain,
+src/modules/task/market-algoritm/test-concurrency-script.ts-33-      name: 'Concurrency Test',
+src/modules/task/market-algoritm/test-concurrency-script.ts-34-      authorId: user.id,
+src/modules/task/market-algoritm/test-concurrency-script.ts-35-      industry: 'TEST',
+src/modules/task/market-algoritm/test-concurrency-script.ts-36-      country: 'US',
+--
+src/modules/task/market-algoritm/domain-interaction-recorder.concurrency.spec.ts-89-            riskScore: 0,
+src/modules/task/market-algoritm/domain-interaction-recorder.concurrency.spec.ts-90-            isSuppressed: false,
+src/modules/task/market-algoritm/domain-interaction-recorder.concurrency.spec.ts-91-            userId: user.id,
+src/modules/task/market-algoritm/domain-interaction-recorder.concurrency.spec.ts-92-          }
+src/modules/task/market-algoritm/domain-interaction-recorder.concurrency.spec.ts-93-        }
+src/modules/task/market-algoritm/domain-interaction-recorder.concurrency.spec.ts-94-      },
+src/modules/task/market-algoritm/domain-interaction-recorder.concurrency.spec.ts-95-    });
+src/modules/task/market-algoritm/domain-interaction-recorder.concurrency.spec.ts-96-    return website;
+src/modules/task/market-algoritm/domain-interaction-recorder.concurrency.spec.ts-97-  }
+src/modules/task/market-algoritm/domain-interaction-recorder.concurrency.spec.ts-98-
+src/modules/task/market-algoritm/domain-interaction-recorder.concurrency.spec.ts-99-  it('baseline: one clean sequential request succeeds', async () => {
+src/modules/task/market-algoritm/domain-interaction-recorder.concurrency.spec.ts-100-    const user = await prisma.user.create({
+src/modules/task/market-algoritm/domain-interaction-recorder.concurrency.spec.ts:101:      data: { email: `baseline-${Date.now()}@example.com`, name: 'Test', status: 'ACTIVE' }
+src/modules/task/market-algoritm/domain-interaction-recorder.concurrency.spec.ts-102-    });
+src/modules/task/market-algoritm/domain-interaction-recorder.concurrency.spec.ts-103-    const provider = await createFixture(0, 'provider', user);
+src/modules/task/market-algoritm/domain-interaction-recorder.concurrency.spec.ts-104-    const requester = await createFixture(0, 'requester', user);
+src/modules/task/market-algoritm/domain-interaction-recorder.concurrency.spec.ts-105-
+src/modules/task/market-algoritm/domain-interaction-recorder.concurrency.spec.ts-106-    let successCount = 0;
+src/modules/task/market-algoritm/domain-interaction-recorder.concurrency.spec.ts-107-    try {
+src/modules/task/market-algoritm/domain-interaction-recorder.concurrency.spec.ts-108-      await prisma.$transaction(async (tx) => {
+src/modules/task/market-algoritm/domain-interaction-recorder.concurrency.spec.ts-109-        await service.validateAndRecord(tx, {
+src/modules/task/market-algoritm/domain-interaction-recorder.concurrency.spec.ts-110-          taskId: `task-base-${Date.now()}`,
+src/modules/task/market-algoritm/domain-interaction-recorder.concurrency.spec.ts-111-          requesterWebsiteId: requester.id,
+src/modules/task/market-algoritm/domain-interaction-recorder.concurrency.spec.ts-112-          providerWebsiteId: provider.id,
+src/modules/task/market-algoritm/domain-interaction-recorder.concurrency.spec.ts-113-          completedAt: new Date(),
+--
+src/modules/task/market-algoritm/domain-interaction-recorder.concurrency.spec.ts-136-          }
+src/modules/task/market-algoritm/domain-interaction-recorder.concurrency.spec.ts-137-        });
+src/modules/task/market-algoritm/domain-interaction-recorder.concurrency.spec.ts-138-      });
+src/modules/task/market-algoritm/domain-interaction-recorder.concurrency.spec.ts-139-      successCount++;
+src/modules/task/market-algoritm/domain-interaction-recorder.concurrency.spec.ts-140-    } catch (e) {
+src/modules/task/market-algoritm/domain-interaction-recorder.concurrency.spec.ts-141-      console.error(e);
+src/modules/task/market-algoritm/domain-interaction-recorder.concurrency.spec.ts-142-    }
+src/modules/task/market-algoritm/domain-interaction-recorder.concurrency.spec.ts-143-    expect(successCount).toBe(1);
+src/modules/task/market-algoritm/domain-interaction-recorder.concurrency.spec.ts-144-  });
+src/modules/task/market-algoritm/domain-interaction-recorder.concurrency.spec.ts-145-
+src/modules/task/market-algoritm/domain-interaction-recorder.concurrency.spec.ts-146-  it('should only allow 1 out of 10 concurrent validateAndRecord calls when daily limit is 1', async () => {
+src/modules/task/market-algoritm/domain-interaction-recorder.concurrency.spec.ts-147-    const user = await prisma.user.create({
+src/modules/task/market-algoritm/domain-interaction-recorder.concurrency.spec.ts:148:      data: { email: `test-${Date.now()}@example.com`, name: 'Test', status: 'ACTIVE' }
+src/modules/task/market-algoritm/domain-interaction-recorder.concurrency.spec.ts-149-    });
+src/modules/task/market-algoritm/domain-interaction-recorder.concurrency.spec.ts-150-    const provider = await createFixture(100, 'provider', user);
+src/modules/task/market-algoritm/domain-interaction-recorder.concurrency.spec.ts-151-
+src/modules/task/market-algoritm/domain-interaction-recorder.concurrency.spec.ts-152-    let successCount = 0;
+src/modules/task/market-algoritm/domain-interaction-recorder.concurrency.spec.ts-153-    let failCount = 0;
+src/modules/task/market-algoritm/domain-interaction-recorder.concurrency.spec.ts-154-
+src/modules/task/market-algoritm/domain-interaction-recorder.concurrency.spec.ts-155-    const runRequest = async (index: number) => {
+src/modules/task/market-algoritm/domain-interaction-recorder.concurrency.spec.ts-156-      const requester = await createFixture(index, 'requester', user);
+src/modules/task/market-algoritm/domain-interaction-recorder.concurrency.spec.ts-157-      
+src/modules/task/market-algoritm/domain-interaction-recorder.concurrency.spec.ts-158-      try {
+src/modules/task/market-algoritm/domain-interaction-recorder.concurrency.spec.ts-159-        await prisma.$transaction(async (tx) => {
+src/modules/task/market-algoritm/domain-interaction-recorder.concurrency.spec.ts-160-          await service.validateAndRecord(tx, {

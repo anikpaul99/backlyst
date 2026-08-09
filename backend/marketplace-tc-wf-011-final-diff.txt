@@ -1,0 +1,712 @@
+=== REPOSITORY IDENTITY ===
+BRANCH=fix/prisma-migration-history
+HEAD=f3cf14f14819b14088db8fade16586af467d614e
+SUBJECT=test: cover owned website deletion workflow
+PARENT=29de91d54d0097f613bcb989cddcbac818411c5f
+
+=== REVIEW FILE STATUS ===
+ M src/modules/task/marketplace-engine/marketplace-engine.module.ts
+ M src/modules/website/website-verification/website-verification-dns.service.ts
+ M test/e2e/marketplace-algorithm.api.spec.ts
+ M test/marketplace-seed.ts
+ M test/run-marketplace-e2e.ts
+
+=== ALL TRACKED WORKING CHANGES ===
+ M src/modules/admin/admin-marketplace-config/admin-marketplace-config.controller.ts
+ M src/modules/admin/admin-marketplace-override/admin-marketplace-override.controller.ts
+ M src/modules/admin/admin-marketplace-override/dto/admin-marketplace-override.dto.ts
+ M src/modules/task/market-algoritm/marketplace-override.service.ts
+ M src/modules/task/marketplace-engine/marketplace-engine.module.ts
+ M src/modules/task/marketplace-maintenance/marketplace-maintenance.worker.spec.ts
+ M src/modules/website/dto/create-website.dto.ts
+ M src/modules/website/website-verification/website-verification-dns.service.ts
+ M test/e2e/marketplace-algorithm.api.spec.ts
+ M test/marketplace-seed.ts
+ M test/run-marketplace-e2e.ts
+ M tsconfig.build.json
+ M tsconfig.json
+
+=== STAGED FILES ===
+
+=== REVIEW DIFF CHECK ===
+DIFF_CHECK_EXIT_CODE=0
+
+=== REVIEW DIFF STAT ===
+ .../marketplace-engine.module.ts                   |   4 +
+ .../website-verification-dns.service.ts            |  44 ++-
+ test/e2e/marketplace-algorithm.api.spec.ts         | 396 +++++++++++++++++++++
+ test/marketplace-seed.ts                           |  87 +++++
+ test/run-marketplace-e2e.ts                        |   3 +
+ 5 files changed, 531 insertions(+), 3 deletions(-)
+
+=== REVIEW DIFF NAME STATUS ===
+M	src/modules/task/marketplace-engine/marketplace-engine.module.ts
+M	src/modules/website/website-verification/website-verification-dns.service.ts
+M	test/e2e/marketplace-algorithm.api.spec.ts
+M	test/marketplace-seed.ts
+M	test/run-marketplace-e2e.ts
+
+=== COMPLETE FIVE-FILE DIFF ===
+diff --git a/src/modules/task/marketplace-engine/marketplace-engine.module.ts b/src/modules/task/marketplace-engine/marketplace-engine.module.ts
+index f5a758a..64605dd 100644
+--- a/src/modules/task/marketplace-engine/marketplace-engine.module.ts
++++ b/src/modules/task/marketplace-engine/marketplace-engine.module.ts
+@@ -2,8 +2,10 @@ import { Module } from '@nestjs/common';
+ import { BullModule } from '@nestjs/bullmq';
+ import { PrismaModule } from 'src/prisma/prisma.module';
+ import { NotificationModule } from 'src/modules/notification/notification.module';
++import { TaskNotificationModule } from 'src/modules/task-notification/task-notification.module';
+ import { QUEUE_NAMES } from 'src/bullmq/constants/queue.constants';
+ 
++
+ import { DistributionEngine } from '../market-algoritm/distribution-engine.service';
+ import { DomainInteractionRecorderService } from '../market-algoritm/domain-interaction-recorder.service';
+ import { GraduatedPenaltyService } from '../market-algoritm/graduated-penalty.service';
+@@ -43,6 +45,7 @@ import {
+   imports: [
+     PrismaModule,
+     NotificationModule,
++    TaskNotificationModule,
+     BullModule.registerQueue(
+       { name: QUEUE_NAMES.MARKETPLACE_SCORING },
+       { name: QUEUE_NAMES.OPPORTUNITY_ALERT },
+@@ -109,6 +112,7 @@ import {
+     AnalyticsEngine,
+     BoostService,
+     WebsiteStatusQueryService,
++    RootDomainNormalizerService,
+     MarketplaceScoringProducer,
+     OpportunityAlertProducer,
+   ],
+diff --git a/src/modules/website/website-verification/website-verification-dns.service.ts b/src/modules/website/website-verification/website-verification-dns.service.ts
+index c04a4ca..bd5742a 100644
+--- a/src/modules/website/website-verification/website-verification-dns.service.ts
++++ b/src/modules/website/website-verification/website-verification-dns.service.ts
+@@ -1,5 +1,6 @@
+ import {
+   BadRequestException,
++  ForbiddenException,
+   Injectable,
+   NotFoundException,
+   Logger,
+@@ -56,7 +57,7 @@ export class WebsiteVerificationDnsService {
+   ) {}
+ 
+   async requestForDnsVerification(websiteId: string, userId: string) {
+-    const website = await this.getWebsiteOrThrow(websiteId);
++    const website = await this.getWebsiteOrThrow(websiteId, userId);
+ 
+     const config = await this.getDnsConfigOrThrow();
+     const expectedRecord = this.buildExpectedRecord(config);
+@@ -133,11 +134,12 @@ export class WebsiteVerificationDnsService {
+     );
+   }
+ 
+-  private async getWebsiteOrThrow(websiteId: string) {
++  private async getWebsiteOrThrow(websiteId: string, userId: string) {
+     const website = await this.prisma.website.findUnique({
+       where: { id: websiteId },
+       select: {
+         id: true,
++        authorId: true,
+         name: true,
+         isDeleted: true,
+         websiteUrl: true,
+@@ -155,6 +157,16 @@ export class WebsiteVerificationDnsService {
+       throw new NotFoundException('Website not found');
+     }
+ 
++    if (website.authorId !== userId) {
++      throw new ForbiddenException(
++        'You do not have permission to verify this website',
++      );
++    }
++
++    if (website.verificationStatus === 'VERIFIED') {
++      throw new BadRequestException('Website already verified');
++    }
++
+     return website;
+   }
+ 
+@@ -233,7 +245,7 @@ export class WebsiteVerificationDnsService {
+     const lookupName = `${metaName}.${hostname}`;
+ 
+     try {
+-      const records = await resolveTxt(lookupName);
++      const records = await this.resolveDnsTxtRecords(lookupName);
+ 
+       // Proper TXT flattening
+       return records.map((r) => r.join(''));
+@@ -244,6 +256,31 @@ export class WebsiteVerificationDnsService {
+     }
+   }
+ 
++  private async resolveDnsTxtRecords(lookupName: string): Promise<string[][]> {
++    const deterministicE2EEnabled =
++      process.env.NODE_ENV === 'test' &&
++      process.env.ALLOW_E2E_DNS_RESOLUTION === 'true';
++
++    if (!deterministicE2EEnabled) {
++      return resolveTxt(lookupName);
++    }
++
++    const allowedLookupName = process.env.E2E_DNS_LOOKUP_NAME;
++    const deterministicRecord = process.env.E2E_DNS_TXT_RECORD;
++
++    if (!allowedLookupName || !deterministicRecord) {
++      throw new Error('Deterministic E2E DNS configuration is incomplete');
++    }
++
++    if (lookupName !== allowedLookupName) {
++      throw new BadRequestException(
++        `Unable to fetch DNS TXT records for "${lookupName}"`,
++      );
++    }
++
++    return [[deterministicRecord]];
++  }
++
+   private normalize(value: string) {
+     return value.replace(/"/g, '').trim().toLowerCase();
+   }
+@@ -308,6 +345,7 @@ export class WebsiteVerificationDnsService {
+             verificationStatus: 'VERIFIED',
+             verifiedAt: new Date(),
+             verifiedMethod: 'DNS_TXT_RECORD',
++            latestVerificationId: verificationId,
+           },
+         });
+         //////added by imran /////
+diff --git a/test/e2e/marketplace-algorithm.api.spec.ts b/test/e2e/marketplace-algorithm.api.spec.ts
+index dfed216..c7aabbf 100644
+--- a/test/e2e/marketplace-algorithm.api.spec.ts
++++ b/test/e2e/marketplace-algorithm.api.spec.ts
+@@ -2508,4 +2508,400 @@ test.describe('Backlyst Marketplace Algorithm - API Test Suite', () => {
+       });
+     }
+   });
++
++  test('16. TC-WF-011 Request DNS Verification', async ({ request }) => {
++    const websiteId = MARKETPLACE_E2E_IDS.unverifiedWebsiteId;
++    const ownerEmail = 'website.dns.owner.e2e@backlyst.test';
++    const wrongOwnerEmail = 'provider.active.e2e@backlyst.test';
++    const expectedDnsRecord =
++      'backlyst-verification=e2e-dns-verification-token';
++    const unknownWebsiteId = '99999999-9999-4999-8999-999999999999';
++
++    const owner = await prisma.user.findUniqueOrThrow({
++      where: {
++        email: ownerEmail,
++      },
++      select: {
++        id: true,
++        email: true,
++        status: true,
++        isVerified: true,
++        isDeleted: true,
++      },
++    });
++
++    const ownerToken = await loginOrFail(
++      request,
++      'TC-WF-011 DNS verification owner',
++      ownerEmail,
++    );
++
++    const wrongOwnerToken = await loginOrFail(
++      request,
++      'TC-WF-011 wrong owner',
++      wrongOwnerEmail,
++    );
++
++    const restoreDnsFixture = async () => {
++      await prisma.websiteMatchingProfile.deleteMany({
++        where: {
++          websiteId,
++        },
++      });
++
++      await prisma.websiteVerification.deleteMany({
++        where: {
++          websiteId,
++        },
++      });
++
++      await prisma.website.update({
++        where: {
++          id: websiteId,
++        },
++        data: {
++          verificationStatus: 'PENDING',
++          verifiedAt: null,
++          verifiedMethod: null,
++          latestVerificationId: null,
++          isDeleted: false,
++        },
++      });
++    };
++
++    await restoreDnsFixture();
++
++    const websitesBefore = await prisma.website.count();
++    const verificationsBefore = await prisma.websiteVerification.count();
++
++    try {
++      expect(owner).toMatchObject({
++        email: ownerEmail,
++        status: 'ACTIVE',
++        isVerified: true,
++        isDeleted: false,
++      });
++
++      const initialWebsite = await prisma.website.findUniqueOrThrow({
++        where: {
++          id: websiteId,
++        },
++        include: {
++          matchingProfile: true,
++          marketplaceCategories: true,
++          marketplaceTags: true,
++          creditWallet: true,
++        },
++      });
++
++      expect(initialWebsite).toMatchObject({
++        id: websiteId,
++        authorId: owner.id,
++        websiteUrl: 'https://dns-owner-e2e.test',
++        rootDomain: 'dns-owner-e2e.test',
++        verificationStatus: 'PENDING',
++        verifiedAt: null,
++        verifiedMethod: null,
++        latestVerificationId: null,
++        isDeleted: false,
++        matchingProfile: null,
++        marketplaceCategories: [],
++        marketplaceTags: [],
++        creditWallet: null,
++      });
++
++      expect(
++        await prisma.websiteVerification.count({
++          where: {
++            websiteId,
++          },
++        }),
++      ).toBe(0);
++
++      const unauthenticatedResponse = await request.post(
++        `/website-verification/dns/request/${websiteId}`,
++      );
++
++      expect(unauthenticatedResponse.status()).toBe(401);
++
++      expect(
++        await prisma.websiteVerification.count({
++          where: {
++            websiteId,
++          },
++        }),
++      ).toBe(0);
++
++      const wrongOwnerResponse = await request.post(
++        `/website-verification/dns/request/${websiteId}`,
++        {
++          headers: {
++            Authorization: `Bearer ${wrongOwnerToken}`,
++          },
++        },
++      );
++
++      const wrongOwnerBody = await wrongOwnerResponse.text();
++
++      expect(
++        wrongOwnerResponse.status(),
++        `Wrong-owner DNS request returned HTTP ${wrongOwnerResponse.status()}: ${wrongOwnerBody.slice(0, 500)}`,
++      ).toBe(403);
++
++      expect(
++        await prisma.websiteVerification.count({
++          where: {
++            websiteId,
++          },
++        }),
++      ).toBe(0);
++
++      const unknownWebsiteResponse = await request.post(
++        `/website-verification/dns/request/${unknownWebsiteId}`,
++        {
++          headers: {
++            Authorization: `Bearer ${ownerToken}`,
++          },
++        },
++      );
++
++      expect(unknownWebsiteResponse.status()).toBe(404);
++
++      expect(
++        await prisma.websiteVerification.count({
++          where: {
++            websiteId,
++          },
++        }),
++      ).toBe(0);
++
++      console.log('TC_WF_011_OWNERSHIP_MATRIX=PASS');
++
++      const verificationResponse = await request.post(
++        `/website-verification/dns/request/${websiteId}`,
++        {
++          headers: {
++            Authorization: `Bearer ${ownerToken}`,
++          },
++        },
++      );
++
++      const verificationRawBody = await verificationResponse.text();
++
++      expect(
++        verificationResponse.status(),
++        `Owner DNS verification returned HTTP ${verificationResponse.status()}: ${verificationRawBody.slice(0, 1000)}`,
++      ).toBe(201);
++
++      let verificationBody: any;
++
++      try {
++        verificationBody = JSON.parse(verificationRawBody);
++      } catch {
++        throw new Error(
++          `DNS verification returned non-JSON content: ${verificationRawBody.slice(0, 1000)}`,
++        );
++      }
++
++      expect(verificationBody).toMatchObject({
++        success: true,
++        message: 'DNS verification successful',
++        data: {
++          success: true,
++        },
++      });
++
++      console.log('TC_WF_011_DNS_REQUEST=PASS');
++
++      const persistedVerification =
++        await prisma.websiteVerification.findFirstOrThrow({
++          where: {
++            websiteId,
++            requestedByUserId: owner.id,
++            type: 'DNS_TXT_RECORD',
++          },
++          orderBy: {
++            createdAt: 'desc',
++          },
++        });
++
++      expect(persistedVerification).toMatchObject({
++        websiteId,
++        requestedByUserId: owner.id,
++        type: 'DNS_TXT_RECORD',
++        verifiedBy: 'AUTOMATIC',
++        status: 'VERIFIED',
++        errorMessage: null,
++        rejectReason: null,
++      });
++
++      expect(persistedVerification.verifiedAt).toBeInstanceOf(Date);
++
++      const responseData =
++        typeof persistedVerification.responseData === 'string'
++          ? JSON.parse(persistedVerification.responseData)
++          : persistedVerification.responseData;
++
++      expect(responseData).toMatchObject({
++        expected: expectedDnsRecord,
++        actual: [expectedDnsRecord],
++        isValid: true,
++      });
++
++      expect(typeof responseData?.checkedAt).toBe('string');
++      expect(Number.isNaN(Date.parse(responseData.checkedAt))).toBe(false);
++
++      const verifiedWebsite = await prisma.website.findUniqueOrThrow({
++        where: {
++          id: websiteId,
++        },
++        include: {
++          matchingProfile: true,
++          marketplaceCategories: true,
++          marketplaceTags: true,
++          creditWallet: true,
++        },
++      });
++
++      expect(verifiedWebsite).toMatchObject({
++        id: websiteId,
++        authorId: owner.id,
++        websiteUrl: initialWebsite.websiteUrl,
++        rootDomain: initialWebsite.rootDomain,
++        verificationStatus: 'VERIFIED',
++        verifiedMethod: 'DNS_TXT_RECORD',
++        latestVerificationId: persistedVerification.id,
++        isDeleted: false,
++        marketplaceCategories: [],
++        marketplaceTags: [],
++        creditWallet: null,
++      });
++
++      expect(verifiedWebsite.verifiedAt).toBeInstanceOf(Date);
++
++      expect(verifiedWebsite.matchingProfile).toMatchObject({
++        websiteId,
++        userId: owner.id,
++        visibilityScore: 50,
++        opportunityScore: 50,
++        reputationScore: 50,
++        internalPriorityScore: 50,
++        reliabilityScore: 50,
++        riskScore: 0,
++        diversityScore: 50,
++        firstSuccessBoostActive: true,
++      });
++
++      const myRequestsResponse = await request.get(
++        '/website-verification/my-requests?type=DNS_TXT_RECORD&status=VERIFIED&page=1&limit=10',
++        {
++          headers: {
++            Authorization: `Bearer ${ownerToken}`,
++          },
++        },
++      );
++
++      const myRequestsBody = await myRequestsResponse.json();
++
++      expect(myRequestsResponse.status()).toBe(200);
++
++      const requestCollections = [
++        myRequestsBody?.data?.data,
++        myRequestsBody?.data?.items,
++        myRequestsBody?.data,
++        myRequestsBody?.items,
++      ];
++
++      const requestItems =
++        requestCollections.find((value) => Array.isArray(value)) ?? [];
++
++      expect(requestItems).toEqual(
++        expect.arrayContaining([
++          expect.objectContaining({
++            id: persistedVerification.id,
++            type: 'DNS_TXT_RECORD',
++            status: 'VERIFIED',
++            website: expect.objectContaining({
++              id: websiteId,
++            }),
++          }),
++        ]),
++      );
++
++      const detailResponse = await request.get(
++        `/website-verification/details/${persistedVerification.id}`,
++        {
++          headers: {
++            Authorization: `Bearer ${ownerToken}`,
++          },
++        },
++      );
++
++      const detailBody = await detailResponse.json();
++      const detail = detailBody?.data ?? detailBody;
++
++      expect(detailResponse.status()).toBe(200);
++
++      expect(detail).toMatchObject({
++        id: persistedVerification.id,
++        websiteId,
++        type: 'DNS_TXT_RECORD',
++        status: 'VERIFIED',
++        website: {
++          id: websiteId,
++          websiteUrl: initialWebsite.websiteUrl,
++          verificationStatus: 'VERIFIED',
++          verifiedMethod: 'DNS_TXT_RECORD',
++        },
++      });
++
++      const wrongOwnerDetailResponse = await request.get(
++        `/website-verification/details/${persistedVerification.id}`,
++        {
++          headers: {
++            Authorization: `Bearer ${wrongOwnerToken}`,
++          },
++        },
++      );
++
++      expect(wrongOwnerDetailResponse.status()).toBe(404);
++
++      console.log('TC_WF_011_READ_BACK=PASS');
++
++      const duplicateResponse = await request.post(
++        `/website-verification/dns/request/${websiteId}`,
++        {
++          headers: {
++            Authorization: `Bearer ${ownerToken}`,
++          },
++        },
++      );
++
++      const duplicateBody = await duplicateResponse.text();
++
++      expect(
++        duplicateResponse.status(),
++        `Duplicate DNS request returned HTTP ${duplicateResponse.status()}: ${duplicateBody.slice(0, 500)}`,
++      ).toBe(400);
++
++      expect(duplicateBody).toContain('Website already verified');
++
++      expect(
++        await prisma.websiteVerification.count({
++          where: {
++            websiteId,
++          },
++        }),
++      ).toBe(1);
++
++      expect(await prisma.website.count()).toBe(websitesBefore);
++      expect(await prisma.websiteVerification.count()).toBe(
++        verificationsBefore + 1,
++      );
++
++      console.log('TC_WF_011_NO_UNEXPECTED_SIDE_EFFECTS=PASS');
++    } finally {
++      await restoreDnsFixture();
++    }
++  });
+ });
+diff --git a/test/marketplace-seed.ts b/test/marketplace-seed.ts
+index addf6c2..f90f274 100644
+--- a/test/marketplace-seed.ts
++++ b/test/marketplace-seed.ts
+@@ -16,6 +16,7 @@ export const MARKETPLACE_E2E_IDS = {
+   activeProviderWebsiteId: '22222222-2222-4222-8222-222222222222',
+   restrictedProviderWebsiteId: '33333333-3333-4333-8333-333333333333',
+   taxonomyCategoryId: '44444444-4444-4444-8444-444444444444',
++  unverifiedWebsiteId: '55555555-5555-4555-8555-555555555555',
+ } as const;
+ 
+ const LEGACY_MARKETPLACE_E2E_WEBSITE_IDS = [
+@@ -150,6 +151,90 @@ export async function seedMarketplaceTestData(prisma: PrismaClient) {
+     },
+   });
+ 
++  // Deterministic DNS configuration and unverified website for TC-WF-011.
++  await prisma.websiteVerificationConfig.upsert({
++    where: {
++      id: 'WEBSITE_VERIFICATION_CONFIG',
++    },
++    create: {
++      id: 'WEBSITE_VERIFICATION_CONFIG',
++      metaName: 'backlyst-verification',
++      verificationToken: 'e2e-dns-verification-token',
++    },
++    update: {
++      metaName: 'backlyst-verification',
++      verificationToken: 'e2e-dns-verification-token',
++    },
++  });
++
++  const dnsVerificationOwner = await prisma.user.upsert({
++    where: {
++      email: 'website.dns.owner.e2e@backlyst.test',
++    },
++    create: {
++      name: 'E2E DNS Verification Owner',
++      email: 'website.dns.owner.e2e@backlyst.test',
++      password: passwordHash,
++      role: UserRole.USER,
++      isVerified: true,
++      isDeleted: false,
++      status: 'ACTIVE',
++    },
++    update: {
++      name: 'E2E DNS Verification Owner',
++      password: passwordHash,
++      role: UserRole.USER,
++      isVerified: true,
++      isDeleted: false,
++      status: 'ACTIVE',
++    },
++  });
++
++  await prisma.websiteVerification.deleteMany({
++    where: {
++      websiteId: MARKETPLACE_E2E_IDS.unverifiedWebsiteId,
++    },
++  });
++
++  await prisma.websiteMatchingProfile.deleteMany({
++    where: {
++      websiteId: MARKETPLACE_E2E_IDS.unverifiedWebsiteId,
++    },
++  });
++
++  const dnsVerificationWebsite = await prisma.website.upsert({
++    where: {
++      id: MARKETPLACE_E2E_IDS.unverifiedWebsiteId,
++    },
++    create: {
++      id: MARKETPLACE_E2E_IDS.unverifiedWebsiteId,
++      authorId: dnsVerificationOwner.id,
++      name: 'E2E DNS Verification Website',
++      websiteUrl: 'https://dns-owner-e2e.test',
++      rootDomain: 'dns-owner-e2e.test',
++      industry: 'TECH',
++      country: 'US',
++      verificationStatus: WebsiteVerificationStatus.PENDING,
++      verifiedAt: null,
++      verifiedMethod: null,
++      latestVerificationId: null,
++      isDeleted: false,
++    },
++    update: {
++      authorId: dnsVerificationOwner.id,
++      name: 'E2E DNS Verification Website',
++      websiteUrl: 'https://dns-owner-e2e.test',
++      rootDomain: 'dns-owner-e2e.test',
++      industry: 'TECH',
++      country: 'US',
++      verificationStatus: WebsiteVerificationStatus.PENDING,
++      verifiedAt: null,
++      verifiedMethod: null,
++      latestVerificationId: null,
++      isDeleted: false,
++    },
++  });
++
+   // 1. Seed Requester User & Credit Wallet
+   const requester = await prisma.user.upsert({
+     where: { email: 'requester.e2e@backlyst.test' },
+@@ -318,5 +403,7 @@ export async function seedMarketplaceTestData(prisma: PrismaClient) {
+     providerActiveWebsite,
+     providerRestricted,
+     providerRestrictedWebsite,
++    dnsVerificationOwner,
++    dnsVerificationWebsite,
+   };
+ }
+diff --git a/test/run-marketplace-e2e.ts b/test/run-marketplace-e2e.ts
+index b4fa6f9..c62c926 100644
+--- a/test/run-marketplace-e2e.ts
++++ b/test/run-marketplace-e2e.ts
+@@ -41,6 +41,9 @@ export function resolveMarketplaceE2EEnvironment(
+     ...process.env,
+     NODE_ENV: 'test',
+     ALLOW_E2E_DATABASE_RESET: 'true',
++    ALLOW_E2E_DNS_RESOLUTION: 'true',
++    E2E_DNS_LOOKUP_NAME: 'backlyst-verification.dns-owner-e2e.test',
++    E2E_DNS_TXT_RECORD: 'backlyst-verification=e2e-dns-verification-token',
+     DATABASE_URL: databaseUrl.toString(),
+     BACKEND_URL:
+       process.env.MARKETPLACE_E2E_BACKEND_URL ?? 'http://localhost:5001',
+
+=== END OF REPORT ===

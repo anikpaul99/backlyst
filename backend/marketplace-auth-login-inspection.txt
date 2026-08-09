@@ -1,0 +1,761 @@
+=== AUTH CONTROLLER ===
+AUTH_CONTROLLER=src/modules/auth/auth.controller.ts
+import {
+  BadRequestException,
+  Body,
+  Controller,
+  Delete,
+  ForbiddenException,
+  Get,
+  Headers,
+  Patch,
+  Post,
+  Param,
+  Req,
+  Res,
+  UseGuards,
+} from '@nestjs/common';
+import { AuthService } from './auth.service';
+import { CreateUserByAdminDto, CreateUserDto } from './dto/create-user.dto';
+import { VerifyOtpDto } from './dto/verify-otp.dto';
+import { LoginDto } from './dto/login.dto';
+import { CurrentUser } from 'src/common/decorator/current-user.decorator';
+import { UserGuard } from 'src/common/guards/auth/user.guard';
+import { AdminGuard } from 'src/common/guards/auth/admin.guard';
+import { ResendRegistrationVerifyOtpDto } from './dto/resendRegistrationVerifyOtp.dto';
+import {
+  ChangePasswordDto,
+  VerifyForgottenPasswordOtpDto,
+} from './dto/change-password.dto';
+import { ForgottenPasswordDto } from './dto/forgotten-password.dto';
+import { ApiBearerAuth, ApiOperation } from '@nestjs/swagger';
+import { PasswordService } from './password.service';
+import type { Request, Response } from 'express';
+import { AuthGuard } from '@nestjs/passport';
+import { GoogleAuthService } from './google-auth.service';
+import { ConfigService } from '@nestjs/config';
+import { TempPasswordResetDto } from './dto/temp-password-reset.dto';
+
+@Controller('auth')
+export class AuthController {
+  constructor(
+    private readonly authService: AuthService,
+    private readonly passwordService: PasswordService,
+    private readonly googleAuthService: GoogleAuthService,
+    private readonly config: ConfigService,
+  ) {}
+
+  @Post('register')
+  @ApiOperation({
+    summary: 'Register user',
+    description:
+      'Creates a new user and sends an OTP to the provided email address.',
+    security: [],
+  })
+  async create(@Body() payload: CreateUserDto) {
+    return this.authService.create(payload);
+  }
+
+  @Post('/verify-register-otp')
+  @ApiOperation({
+    summary: 'Verify registration OTP',
+    description:
+      'Verifies the OTP sent to the user email and returns an access token for authentication.',
+    security: [],
+  })
+  verifyRegisterOtp(@Body() payload: VerifyOtpDto) {
+    return this.authService.verifyRegisterOtp(payload);
+  }
+
+  @Post('/login')
+  @ApiOperation({
+    summary: 'Login user',
+    description:
+      'Authenticates the user using email and password, and returns an access token.',
+    security: [],
+  })
+  login(@Body() payload: LoginDto, @Req() req: Request) {
+    return this.authService.login(payload, req);
+  }
+
+  @UserGuard()
+  @Get('me')
+  @ApiBearerAuth('access_token')
+  @ApiOperation({
+    summary: 'Get current user',
+    description:
+      'Returns the authenticated user information using the access token.',
+  })
+  me(@CurrentUser('id') userId: string) {
+    return this.authService.getMe(userId);
+  }
+
+  @UserGuard()
+  @Get('dashboard-statics')
+  @ApiBearerAuth('access_token')
+  @ApiOperation({
+    summary: 'Get dashboard statistics',
+    description:
+      'Returns user-related timestamps including registration time, last login time, and last password change time.',
+  })
+  dashboardStatics(@CurrentUser('id') userId: string) {
+    return this.authService.getStatics(userId);
+  }
+
+  @AdminGuard()
+  @Post('admin-create-user')
+  @ApiBearerAuth('access_token')
+  @ApiOperation({
+    summary: 'Admin create user',
+    description:
+      'Creates a new user directly by an admin without OTP verification.',
+  })
+  adminCreateUser(@Body() payload: CreateUserByAdminDto) {
+    return this.authService.createUserWithoutOtp(payload);
+  }
+
+  @Post('/resend-register-otp')
+  @ApiOperation({
+    summary: 'Resend registration OTP',
+    description:
+      'Resends a new OTP to the user email for completing registration verification.',
+    security: [],
+  })
+  resendRegistrationVerifyOtp(@Body() payload: ResendRegistrationVerifyOtpDto) {
+    return this.authService.resendRegistrationVerifyOtp(payload.email);
+  }
+
+  @UserGuard()
+  @Patch('/change-password')
+  @ApiBearerAuth('access_token')
+  @ApiOperation({
+    summary: 'Change password',
+    description:
+      'Allows an authenticated user to change their password using the current access token.',
+  })
+  changePassword(
+    @Body() payload: ChangePasswordDto,
+    @CurrentUser('email') email: string,
+  ) {
+    return this.passwordService.changePassword(payload, email);
+  }
+
+  @Post('/forgotten-password')
+  @ApiOperation({
+    summary: 'Step 1 - Request password reset OTP',
+    description: `
+  Initiates the password reset process.
+
+  Flow:
+    1. User submits email
+    2. System generates OTP
+    3. OTP is sent to user email
+    4. OTP is valid for 10 minutes
+  `,
+    security: [],
+  })
+  forgottenPassword(@Body() payload: ForgottenPasswordDto) {
+    return this.passwordService.forgottenPassword(payload.email);
+  }
+
+  @Post('/verify-forgotten-password-otp')
+  @ApiOperation({
+    summary: 'Step 2 - Verify OTP and reset password',
+    description: `
+      Completes password reset process.
+
+Flow:
+1. User submits email + OTP + new password
+2. System verifies OTP and expiry
+3. If valid → password is updated
+4. OTP is cleared from database
+
+Result:
+- Password is successfully changed
+- User can now login with new password
+  `,
+    security: [],
+  })
+  verifyForgottenPasswordOtp(@Body() payload: VerifyForgottenPasswordOtpDto) {
+    return this.passwordService.verifyForgottenPasswordOtp(payload);
+  }
+
+  @Post('/temp-password-reset')
+  @ApiOperation({
+    summary: 'Temporary password reset recovery endpoint',
+    description:
+      'Temporary recovery endpoint for non-production/emergency use. Requires x-temp-password-reset-secret header. No access token or old password is required.',
+    security: [],
+  })
+  tempPasswordReset(
+    @Body() payload: TempPasswordResetDto,
+    @Headers('x-temp-password-reset-secret') secret?: string,
+  ) {
+    if (this.config.get<string>('NODE_ENV') === 'production') {
+      throw new ForbiddenException(
+        'Temporary password reset is disabled in production',
+      );
+    }
+
+    const configuredSecret = this.config.get<string>(
+      'TEMP_PASSWORD_RESET_SECRET',
+    );
+
+    if (!configuredSecret) {
+      throw new BadRequestException(
+        'TEMP_PASSWORD_RESET_SECRET is not configured',
+      );
+    }
+
+    if (!secret || secret !== configuredSecret) {
+      throw new ForbiddenException('Invalid temporary password reset secret');
+    }
+
+    return this.passwordService.tempResetPassword(payload);
+  }
+
+  @UserGuard()
+  @Post('/logout')
+  @ApiBearerAuth('access_token')
+  @ApiOperation({
+    summary: 'Logout user',
+    description:
+      'Logs out the authenticated user by invalidating the current session.',
+  })
+  logOut(
+    @CurrentUser('id') userId: string,
+    @CurrentUser('sessionId') sessionId: string,
+  ) {
+    return this.authService.logOut(userId, sessionId);
+  }
+
+  @UserGuard()
+  @Post('/logout-all')
+  @ApiBearerAuth('access_token')
+  @ApiOperation({
+    summary: 'Logout from all devices',
+    description:
+      'Logs out the authenticated user from all active sessions/devices.',
+  })
+  logOutAllDevices(@CurrentUser('id') userId: string) {
+    return this.authService.logOutAllDevices(userId);
+  }
+
+  @UserGuard()
+  @Get('/sessions')
+  @ApiBearerAuth('access_token')
+  @ApiOperation({
+    summary: 'Get user sessions',
+    description:
+      'Returns the list of sessions associated with the authenticated user.',
+  })
+  getSessions(@CurrentUser('id') userId: string) {
+    return this.authService.getSessions(userId);
+  }
+
+  @UserGuard()
+  @Delete('/sessions/:sessionId')
+  @ApiBearerAuth('access_token')
+  @ApiOperation({
+    summary: 'Logout a specific session',
+    description:
+      'Logs out a specific session belonging to the authenticated user.',
+
+=== LOGIN DTO FILES ===
+src/modules/auth/dto/login.dto.ts
+src/modules/auth/dto/login.dto.ts
+
+----- src/modules/auth/dto/login.dto.ts -----
+import { ApiProperty } from '@nestjs/swagger';
+import { IsEmail, IsNotEmpty, IsString } from 'class-validator';
+
+export class LoginDto {
+  @ApiProperty({
+    example: 'user@e.com',
+    description: 'User email address',
+  })
+  @IsEmail({}, { message: 'Invalid email format' })
+  @IsNotEmpty({ message: 'Email is required' })
+  email!: string;
+
+  @ApiProperty({
+    example: '12345678',
+    description: 'User password',
+    minLength: 6,
+  })
+  @IsString({ message: 'Password must be a string' })
+  @IsNotEmpty({ message: 'Password is required' })
+  password!: string;
+}
+
+----- src/modules/auth/dto/login.dto.ts -----
+import { ApiProperty } from '@nestjs/swagger';
+import { IsEmail, IsNotEmpty, IsString } from 'class-validator';
+
+export class LoginDto {
+  @ApiProperty({
+    example: 'user@e.com',
+    description: 'User email address',
+  })
+  @IsEmail({}, { message: 'Invalid email format' })
+  @IsNotEmpty({ message: 'Email is required' })
+  email!: string;
+
+  @ApiProperty({
+    example: '12345678',
+    description: 'User password',
+    minLength: 6,
+  })
+  @IsString({ message: 'Password must be a string' })
+  @IsNotEmpty({ message: 'Password is required' })
+  password!: string;
+}
+
+=== LOGIN AND CURRENT-USER SERVICE LOCATIONS ===
+src/modules/auth/strategies/google.strategy.ts-1-import { Injectable } from '@nestjs/common';
+src/modules/auth/strategies/google.strategy.ts-2-import { ConfigService } from '@nestjs/config';
+src/modules/auth/strategies/google.strategy.ts-3-import { PassportStrategy } from '@nestjs/passport';
+src/modules/auth/strategies/google.strategy.ts-4-import { Profile, Strategy } from 'passport-google-oauth20';
+src/modules/auth/strategies/google.strategy.ts-5-
+src/modules/auth/strategies/google.strategy.ts-6-@Injectable()
+src/modules/auth/strategies/google.strategy.ts-7-export class GoogleStrategy extends PassportStrategy(Strategy, 'google') {
+src/modules/auth/strategies/google.strategy.ts-8-  constructor(config: ConfigService) {
+src/modules/auth/strategies/google.strategy.ts-9-    super({
+src/modules/auth/strategies/google.strategy.ts-10-      clientID: config.getOrThrow<string>('GOOGLE_CLIENT_ID'),
+src/modules/auth/strategies/google.strategy.ts-11-      clientSecret: config.getOrThrow<string>('GOOGLE_CLIENT_SECRET'),
+src/modules/auth/strategies/google.strategy.ts-12-      callbackURL: config.getOrThrow<string>('GOOGLE_CALLBACK_URL'),
+src/modules/auth/strategies/google.strategy.ts-13-      scope: ['email', 'profile'],
+src/modules/auth/strategies/google.strategy.ts-14-    });
+src/modules/auth/strategies/google.strategy.ts-15-  }
+src/modules/auth/strategies/google.strategy.ts-16-
+src/modules/auth/strategies/google.strategy.ts:17:  validate(_accessToken: string, _refreshToken: string, profile: Profile) {
+src/modules/auth/strategies/google.strategy.ts-18-    return {
+src/modules/auth/strategies/google.strategy.ts-19-      email: profile.emails?.[0]?.value,
+src/modules/auth/strategies/google.strategy.ts-20-
+src/modules/auth/strategies/google.strategy.ts-21-      firstName: profile.name?.givenName,
+src/modules/auth/strategies/google.strategy.ts-22-      lastName: profile.name?.familyName,
+src/modules/auth/strategies/google.strategy.ts-23-
+src/modules/auth/strategies/google.strategy.ts-24-      avatar: profile.photos?.[0]?.value,
+src/modules/auth/strategies/google.strategy.ts-25-
+src/modules/auth/strategies/google.strategy.ts-26-      provider: 'GOOGLE',
+src/modules/auth/strategies/google.strategy.ts-27-      providerId: profile.id,
+src/modules/auth/strategies/google.strategy.ts-28-    };
+src/modules/auth/strategies/google.strategy.ts-29-  }
+src/modules/auth/strategies/google.strategy.ts-30-}
+--
+src/modules/auth/strategies/jwt.strategy.ts-12-    private prisma: PrismaService,
+src/modules/auth/strategies/jwt.strategy.ts-13-  ) {
+src/modules/auth/strategies/jwt.strategy.ts-14-    const jwtSecret = configService.getOrThrow<string>('JWT_SECRET');
+src/modules/auth/strategies/jwt.strategy.ts-15-
+src/modules/auth/strategies/jwt.strategy.ts-16-    super({
+src/modules/auth/strategies/jwt.strategy.ts-17-      jwtFromRequest: ExtractJwt.fromAuthHeaderAsBearerToken(),
+src/modules/auth/strategies/jwt.strategy.ts-18-      secretOrKey: jwtSecret,
+src/modules/auth/strategies/jwt.strategy.ts-19-      ignoreExpiration: false,
+src/modules/auth/strategies/jwt.strategy.ts-20-    });
+src/modules/auth/strategies/jwt.strategy.ts-21-  }
+src/modules/auth/strategies/jwt.strategy.ts-22-
+src/modules/auth/strategies/jwt.strategy.ts-23-  async validate(payload: JwtPayload) {
+src/modules/auth/strategies/jwt.strategy.ts-24-    const user = await this.prisma.user.findUnique({
+src/modules/auth/strategies/jwt.strategy.ts-25-      where: { id: payload.id },
+src/modules/auth/strategies/jwt.strategy.ts-26-      select: {
+src/modules/auth/strategies/jwt.strategy.ts-27-        isDeleted: true,
+src/modules/auth/strategies/jwt.strategy.ts-28-        status: true,
+src/modules/auth/strategies/jwt.strategy.ts-29-        suspendEnd: true,
+src/modules/auth/strategies/jwt.strategy.ts-30-        id: true,
+src/modules/auth/strategies/jwt.strategy.ts-31-        email: true,
+src/modules/auth/strategies/jwt.strategy.ts-32-        role: true,
+src/modules/auth/strategies/jwt.strategy.ts-33-      },
+src/modules/auth/strategies/jwt.strategy.ts-34-    });
+src/modules/auth/strategies/jwt.strategy.ts-35-
+src/modules/auth/strategies/jwt.strategy.ts-36-    if (!user || user.isDeleted) {
+src/modules/auth/strategies/jwt.strategy.ts:37:      throw new UnauthorizedException('User not found');
+src/modules/auth/strategies/jwt.strategy.ts-38-    }
+src/modules/auth/strategies/jwt.strategy.ts-39-
+src/modules/auth/strategies/jwt.strategy.ts-40-    if (user.status === 'BANNED') {
+src/modules/auth/strategies/jwt.strategy.ts-41-      throw new UnauthorizedException('User is banned');
+src/modules/auth/strategies/jwt.strategy.ts-42-    }
+src/modules/auth/strategies/jwt.strategy.ts-43-
+src/modules/auth/strategies/jwt.strategy.ts-44-    if (user.status === 'SUSPENDED') {
+src/modules/auth/strategies/jwt.strategy.ts-45-      // 🔥 Defensive check (in case Bull job is delayed or failed)
+src/modules/auth/strategies/jwt.strategy.ts-46-      if (user.suspendEnd && user.suspendEnd > new Date()) {
+src/modules/auth/strategies/jwt.strategy.ts-47-        throw new UnauthorizedException(
+src/modules/auth/strategies/jwt.strategy.ts-48-          `User is suspended until ${user.suspendEnd.toISOString()}`,
+src/modules/auth/strategies/jwt.strategy.ts-49-        );
+src/modules/auth/strategies/jwt.strategy.ts-50-      }
+src/modules/auth/strategies/jwt.strategy.ts-51-    }
+src/modules/auth/strategies/jwt.strategy.ts-52-
+src/modules/auth/strategies/jwt.strategy.ts-53-    // 🔥 SESSION VALIDATION (important addition)
+src/modules/auth/strategies/jwt.strategy.ts-54-    const session = await this.prisma.session.findUnique({
+src/modules/auth/strategies/jwt.strategy.ts-55-      where: { id: payload.sessionId },
+src/modules/auth/strategies/jwt.strategy.ts-56-      select: {
+src/modules/auth/strategies/jwt.strategy.ts-57-        id: true,
+src/modules/auth/strategies/jwt.strategy.ts-58-        userId: true,
+src/modules/auth/strategies/jwt.strategy.ts-59-        logoutAt: true,
+src/modules/auth/strategies/jwt.strategy.ts-60-      },
+src/modules/auth/strategies/jwt.strategy.ts-61-    });
+src/modules/auth/strategies/jwt.strategy.ts-62-
+--
+src/modules/auth/password.service.ts-17-@Injectable()
+src/modules/auth/password.service.ts-18-export class PasswordService {
+src/modules/auth/password.service.ts-19-  constructor(
+src/modules/auth/password.service.ts-20-    private readonly prisma: PrismaService,
+src/modules/auth/password.service.ts-21-    private readonly mail: MailService,
+src/modules/auth/password.service.ts-22-  ) {}
+src/modules/auth/password.service.ts-23-
+src/modules/auth/password.service.ts-24-  private generateOtp() {
+src/modules/auth/password.service.ts-25-    const otp = Math.floor(100000 + Math.random() * 900000).toString();
+src/modules/auth/password.service.ts-26-
+src/modules/auth/password.service.ts-27-    const otpExpiry = new Date(Date.now() + 10 * 60 * 1000); // OTP validity 10 minutes
+src/modules/auth/password.service.ts-28-
+src/modules/auth/password.service.ts-29-    return { otp, otpExpiry };
+src/modules/auth/password.service.ts-30-  }
+src/modules/auth/password.service.ts-31-
+src/modules/auth/password.service.ts-32-  async changePassword(payload: ChangePasswordDto, email: string) {
+src/modules/auth/password.service.ts-33-    const isUserExist = await this.prisma.user.findUnique({
+src/modules/auth/password.service.ts-34-      where: { email },
+src/modules/auth/password.service.ts-35-      select: {
+src/modules/auth/password.service.ts-36-        id: true,
+src/modules/auth/password.service.ts-37-        password: true,
+src/modules/auth/password.service.ts-38-      },
+src/modules/auth/password.service.ts-39-    });
+src/modules/auth/password.service.ts-40-
+src/modules/auth/password.service.ts-41-    if (!isUserExist) {
+src/modules/auth/password.service.ts:42:      throw new NotFoundException('User not found');
+src/modules/auth/password.service.ts-43-    }
+src/modules/auth/password.service.ts-44-
+src/modules/auth/password.service.ts-45-    // Google-only / OAuth-only account
+src/modules/auth/password.service.ts-46-    if (!isUserExist.password) {
+src/modules/auth/password.service.ts-47-      throw new BadRequestException(
+src/modules/auth/password.service.ts-48-        'This account does not support password authentication',
+src/modules/auth/password.service.ts-49-      );
+src/modules/auth/password.service.ts-50-    }
+src/modules/auth/password.service.ts-51-
+src/modules/auth/password.service.ts-52-    const isPasswordMatch = await bcrypt.compare(
+src/modules/auth/password.service.ts-53-      payload.oldPassword,
+src/modules/auth/password.service.ts-54-      isUserExist.password,
+src/modules/auth/password.service.ts-55-    );
+src/modules/auth/password.service.ts-56-
+src/modules/auth/password.service.ts-57-    if (!isPasswordMatch) {
+src/modules/auth/password.service.ts-58-      throw new BadRequestException('Invalid Password');
+src/modules/auth/password.service.ts-59-    }
+src/modules/auth/password.service.ts-60-
+src/modules/auth/password.service.ts-61-    if (payload.oldPassword === payload.newPassword) {
+src/modules/auth/password.service.ts-62-      throw new BadRequestException(
+src/modules/auth/password.service.ts-63-        'New password cannot be same as old password',
+src/modules/auth/password.service.ts-64-      );
+src/modules/auth/password.service.ts-65-    }
+src/modules/auth/password.service.ts-66-
+src/modules/auth/password.service.ts-67-    const hashPassword = await bcrypt.hash(payload.newPassword, 10);
+--
+src/modules/auth/password.service.ts-124-
+src/modules/auth/password.service.ts-125-      // async / queue preferred
+src/modules/auth/password.service.ts-126-      this.mail.sendPasswordResetEmail(email, {
+src/modules/auth/password.service.ts-127-        name: user.name,
+src/modules/auth/password.service.ts-128-        otp,
+src/modules/auth/password.service.ts-129-      });
+src/modules/auth/password.service.ts-130-    }
+src/modules/auth/password.service.ts-131-
+src/modules/auth/password.service.ts-132-    return sendResponse(
+src/modules/auth/password.service.ts-133-      'Check your email to reset your password, You have 10 minutes to verify. If you did not receive the email, please check your spam folder.',
+src/modules/auth/password.service.ts-134-    );
+src/modules/auth/password.service.ts-135-  }
+src/modules/auth/password.service.ts-136-
+src/modules/auth/password.service.ts-137-  async verifyForgottenPasswordOtp(payload: VerifyForgottenPasswordOtpDto) {
+src/modules/auth/password.service.ts-138-    const user = await this.prisma.user.findUnique({
+src/modules/auth/password.service.ts-139-      where: {
+src/modules/auth/password.service.ts-140-        email: payload.email,
+src/modules/auth/password.service.ts-141-      },
+src/modules/auth/password.service.ts-142-      select: {
+src/modules/auth/password.service.ts-143-        id: true,
+src/modules/auth/password.service.ts-144-        password: true,
+src/modules/auth/password.service.ts-145-      },
+src/modules/auth/password.service.ts-146-    });
+src/modules/auth/password.service.ts-147-
+src/modules/auth/password.service.ts-148-    if (!user) {
+src/modules/auth/password.service.ts:149:      throw new NotFoundException('User not found');
+src/modules/auth/password.service.ts-150-    }
+src/modules/auth/password.service.ts-151-
+src/modules/auth/password.service.ts-152-    // prevent reusing same password
+src/modules/auth/password.service.ts-153-    if (user.password) {
+src/modules/auth/password.service.ts-154-      const isSame = await bcrypt.compare(payload.newPassword, user.password);
+src/modules/auth/password.service.ts-155-
+src/modules/auth/password.service.ts-156-      if (isSame) {
+src/modules/auth/password.service.ts-157-        throw new BadRequestException(
+src/modules/auth/password.service.ts-158-          'New password cannot be same as old password',
+src/modules/auth/password.service.ts-159-        );
+src/modules/auth/password.service.ts-160-      }
+src/modules/auth/password.service.ts-161-    }
+src/modules/auth/password.service.ts-162-
+src/modules/auth/password.service.ts-163-    const otpRecord = await this.prisma.otpToken.findFirst({
+src/modules/auth/password.service.ts-164-      where: {
+src/modules/auth/password.service.ts-165-        email: payload.email,
+src/modules/auth/password.service.ts-166-        type: 'PASSWORD_RESET',
+src/modules/auth/password.service.ts-167-        usedAt: null,
+src/modules/auth/password.service.ts-168-        expiresAt: {
+src/modules/auth/password.service.ts-169-          gt: new Date(),
+src/modules/auth/password.service.ts-170-        },
+src/modules/auth/password.service.ts-171-      },
+src/modules/auth/password.service.ts-172-      orderBy: {
+src/modules/auth/password.service.ts-173-        createdAt: 'desc',
+src/modules/auth/password.service.ts-174-      },
+--
+src/modules/auth/password.service.ts-215-      // logout all active sessions
+src/modules/auth/password.service.ts-216-      await tx.session.updateMany({
+src/modules/auth/password.service.ts-217-        where: {
+src/modules/auth/password.service.ts-218-          userId: user.id,
+src/modules/auth/password.service.ts-219-          logoutAt: null,
+src/modules/auth/password.service.ts-220-        },
+src/modules/auth/password.service.ts-221-        data: {
+src/modules/auth/password.service.ts-222-          logoutAt: new Date(),
+src/modules/auth/password.service.ts-223-        },
+src/modules/auth/password.service.ts-224-      });
+src/modules/auth/password.service.ts-225-    });
+src/modules/auth/password.service.ts-226-
+src/modules/auth/password.service.ts-227-    return sendResponse('Password changed successfully');
+src/modules/auth/password.service.ts-228-  }
+src/modules/auth/password.service.ts-229-
+src/modules/auth/password.service.ts-230-  // TODO need to refractor
+src/modules/auth/password.service.ts-231-  async setPassword(userId: string, payload: SetPasswordDto) {
+src/modules/auth/password.service.ts-232-    const user = await this.prisma.user.findUnique({
+src/modules/auth/password.service.ts-233-      where: { id: userId },
+src/modules/auth/password.service.ts-234-      select: {
+src/modules/auth/password.service.ts-235-        password: true,
+src/modules/auth/password.service.ts-236-      },
+src/modules/auth/password.service.ts-237-    });
+src/modules/auth/password.service.ts-238-
+src/modules/auth/password.service.ts-239-    if (!user) {
+src/modules/auth/password.service.ts:240:      throw new NotFoundException('User not found');
+src/modules/auth/password.service.ts-241-    }
+src/modules/auth/password.service.ts-242-
+src/modules/auth/password.service.ts-243-    // already has password
+src/modules/auth/password.service.ts-244-    if (user.password) {
+src/modules/auth/password.service.ts-245-      throw new BadRequestException('Password already exists');
+src/modules/auth/password.service.ts-246-    }
+src/modules/auth/password.service.ts-247-
+src/modules/auth/password.service.ts-248-    const hashedPassword = await bcrypt.hash(payload.password, 10);
+src/modules/auth/password.service.ts-249-
+src/modules/auth/password.service.ts-250-    await this.prisma.user.update({
+src/modules/auth/password.service.ts-251-      where: { id: userId },
+src/modules/auth/password.service.ts-252-      data: {
+src/modules/auth/password.service.ts-253-        password: hashedPassword,
+src/modules/auth/password.service.ts-254-        lastPasswordChangeTime: new Date(),
+src/modules/auth/password.service.ts-255-      },
+src/modules/auth/password.service.ts-256-    });
+src/modules/auth/password.service.ts-257-
+src/modules/auth/password.service.ts-258-    return sendResponse('Password set successfully');
+src/modules/auth/password.service.ts-259-  }
+src/modules/auth/password.service.ts-260-
+src/modules/auth/password.service.ts-261-  async tempResetPassword(payload: TempPasswordResetDto) {
+src/modules/auth/password.service.ts-262-    const user = await this.prisma.user.findUnique({
+src/modules/auth/password.service.ts-263-      where: { email: payload.email },
+src/modules/auth/password.service.ts-264-      select: {
+src/modules/auth/password.service.ts-265-        id: true,
+src/modules/auth/password.service.ts-266-        password: true,
+src/modules/auth/password.service.ts-267-        isDeleted: true,
+src/modules/auth/password.service.ts-268-      },
+src/modules/auth/password.service.ts-269-    });
+src/modules/auth/password.service.ts-270-
+src/modules/auth/password.service.ts-271-    if (!user || user.isDeleted) {
+src/modules/auth/password.service.ts:272:      throw new NotFoundException('User not found');
+src/modules/auth/password.service.ts-273-    }
+src/modules/auth/password.service.ts-274-
+src/modules/auth/password.service.ts-275-    if (user.password) {
+src/modules/auth/password.service.ts-276-      const isSame = await bcrypt.compare(payload.newPassword, user.password);
+src/modules/auth/password.service.ts-277-      if (isSame) {
+src/modules/auth/password.service.ts-278-        throw new BadRequestException(
+src/modules/auth/password.service.ts-279-          'New password cannot be same as old password',
+src/modules/auth/password.service.ts-280-        );
+src/modules/auth/password.service.ts-281-      }
+src/modules/auth/password.service.ts-282-    }
+src/modules/auth/password.service.ts-283-
+src/modules/auth/password.service.ts-284-    const hashedPassword = await bcrypt.hash(payload.newPassword, 10);
+src/modules/auth/password.service.ts-285-
+src/modules/auth/password.service.ts-286-    await this.prisma.$transaction(async (tx) => {
+src/modules/auth/password.service.ts-287-      await tx.user.update({
+src/modules/auth/password.service.ts-288-        where: { email: payload.email },
+src/modules/auth/password.service.ts-289-        data: {
+src/modules/auth/password.service.ts-290-          password: hashedPassword,
+src/modules/auth/password.service.ts-291-          lastPasswordChangeTime: new Date(),
+src/modules/auth/password.service.ts-292-        },
+src/modules/auth/password.service.ts-293-      });
+src/modules/auth/password.service.ts-294-
+src/modules/auth/password.service.ts-295-      await tx.session.updateMany({
+src/modules/auth/password.service.ts-296-        where: {
+src/modules/auth/password.service.ts-297-          userId: user.id,
+--
+src/modules/auth/auth.service.ts-228-          email: createUserDto.email,
+src/modules/auth/auth.service.ts-229-          tokenHash: otpHash,
+src/modules/auth/auth.service.ts-230-          expiresAt: otpExpiry,
+src/modules/auth/auth.service.ts-231-          type: 'EMAIL_VERIFICATION',
+src/modules/auth/auth.service.ts-232-        },
+src/modules/auth/auth.service.ts-233-      });
+src/modules/auth/auth.service.ts-234-    });
+src/modules/auth/auth.service.ts-235-
+src/modules/auth/auth.service.ts-236-    // 🔥 send email async (DO NOT await)
+src/modules/auth/auth.service.ts-237-    this.mail.sendVerificationEmail(createUserDto.email, {
+src/modules/auth/auth.service.ts-238-      name: createUserDto.name,
+src/modules/auth/auth.service.ts-239-      otp,
+src/modules/auth/auth.service.ts-240-    });
+src/modules/auth/auth.service.ts-241-
+src/modules/auth/auth.service.ts-242-    return sendResponse(
+src/modules/auth/auth.service.ts-243-      'User registered. Check your email for verification OTP.',
+src/modules/auth/auth.service.ts-244-    );
+src/modules/auth/auth.service.ts-245-  }
+src/modules/auth/auth.service.ts-246-
+src/modules/auth/auth.service.ts-247-  async verifyRegisterOtp(payload: VerifyOtpDto) {
+src/modules/auth/auth.service.ts-248-    const user = await this.prisma.user.findUnique({
+src/modules/auth/auth.service.ts-249-      where: { email: payload.email },
+src/modules/auth/auth.service.ts-250-    });
+src/modules/auth/auth.service.ts-251-
+src/modules/auth/auth.service.ts-252-    if (!user) {
+src/modules/auth/auth.service.ts:253:      throw new NotFoundException('User not found');
+src/modules/auth/auth.service.ts-254-    }
+src/modules/auth/auth.service.ts-255-
+src/modules/auth/auth.service.ts-256-    if (user.isVerified) {
+src/modules/auth/auth.service.ts-257-      throw new ConflictException('User already verified');
+src/modules/auth/auth.service.ts-258-    }
+src/modules/auth/auth.service.ts-259-
+src/modules/auth/auth.service.ts-260-    const otpRecord = await this.prisma.otpToken.findFirst({
+src/modules/auth/auth.service.ts-261-      where: {
+src/modules/auth/auth.service.ts-262-        email: payload.email,
+src/modules/auth/auth.service.ts-263-        type: 'EMAIL_VERIFICATION',
+src/modules/auth/auth.service.ts-264-        usedAt: null,
+src/modules/auth/auth.service.ts-265-        expiresAt: { gt: new Date() },
+src/modules/auth/auth.service.ts-266-      },
+src/modules/auth/auth.service.ts-267-      orderBy: { createdAt: 'desc' }, // ✅ always latest OTP
+src/modules/auth/auth.service.ts-268-    });
+src/modules/auth/auth.service.ts-269-
+src/modules/auth/auth.service.ts-270-    if (!otpRecord) {
+src/modules/auth/auth.service.ts-271-      throw new BadRequestException(
+src/modules/auth/auth.service.ts-272-        'OTP expired or not found, please request a new one',
+src/modules/auth/auth.service.ts-273-      );
+src/modules/auth/auth.service.ts-274-    }
+src/modules/auth/auth.service.ts-275-
+src/modules/auth/auth.service.ts-276-    const isOtpValid = await bcrypt.compare(payload.otp, otpRecord.tokenHash);
+src/modules/auth/auth.service.ts-277-
+src/modules/auth/auth.service.ts-278-    // 🔐 OPTIONAL: increment attempts
+--
+src/modules/auth/auth.service.ts-291-        data: { usedAt: new Date() },
+src/modules/auth/auth.service.ts-292-      });
+src/modules/auth/auth.service.ts-293-
+src/modules/auth/auth.service.ts-294-      const updatedUser = await tx.user.update({
+src/modules/auth/auth.service.ts-295-        where: { email: payload.email },
+src/modules/auth/auth.service.ts-296-        data: {
+src/modules/auth/auth.service.ts-297-          isVerified: true,
+src/modules/auth/auth.service.ts-298-          status: 'ACTIVE',
+src/modules/auth/auth.service.ts-299-        },
+src/modules/auth/auth.service.ts-300-        select: {
+src/modules/auth/auth.service.ts-301-          id: true,
+src/modules/auth/auth.service.ts-302-          name: true,
+src/modules/auth/auth.service.ts-303-          email: true,
+src/modules/auth/auth.service.ts-304-          role: true,
+src/modules/auth/auth.service.ts-305-        },
+src/modules/auth/auth.service.ts-306-      });
+src/modules/auth/auth.service.ts-307-
+src/modules/auth/auth.service.ts-308-      return updatedUser;
+src/modules/auth/auth.service.ts-309-    });
+src/modules/auth/auth.service.ts-310-
+src/modules/auth/auth.service.ts-311-    return sendResponse('User Verified Successfully', {
+src/modules/auth/auth.service.ts-312-      result,
+src/modules/auth/auth.service.ts-313-    });
+src/modules/auth/auth.service.ts-314-  }
+src/modules/auth/auth.service.ts-315-
+src/modules/auth/auth.service.ts:316:  async login(payload: LoginDto, req: Request) {
+src/modules/auth/auth.service.ts-317-    const isUserExist = await this.prisma.user.findUnique({
+src/modules/auth/auth.service.ts-318-      where: { email: payload.email },
+src/modules/auth/auth.service.ts-319-      select: {
+src/modules/auth/auth.service.ts-320-        id: true,
+src/modules/auth/auth.service.ts-321-        email: true,
+src/modules/auth/auth.service.ts-322-        password: true,
+src/modules/auth/auth.service.ts-323-        isVerified: true,
+src/modules/auth/auth.service.ts-324-        status: true,
+src/modules/auth/auth.service.ts-325-        isDeleted: true,
+src/modules/auth/auth.service.ts-326-        role: true,
+src/modules/auth/auth.service.ts-327-      },
+src/modules/auth/auth.service.ts-328-    });
+src/modules/auth/auth.service.ts-329-
+src/modules/auth/auth.service.ts-330-    if (!isUserExist || isUserExist.isDeleted) {
+src/modules/auth/auth.service.ts-331-      throw new UnauthorizedException('Invalid Credentials');
+src/modules/auth/auth.service.ts-332-    }
+src/modules/auth/auth.service.ts-333-
+src/modules/auth/auth.service.ts-334-    if (!isUserExist.isVerified) {
+src/modules/auth/auth.service.ts-335-      throw new UnauthorizedException(
+src/modules/auth/auth.service.ts-336-        'User not verified, Please verify your account first.',
+src/modules/auth/auth.service.ts-337-      );
+src/modules/auth/auth.service.ts-338-    }
+src/modules/auth/auth.service.ts-339-
+src/modules/auth/auth.service.ts-340-    if (isUserExist.status !== 'ACTIVE') {
+src/modules/auth/auth.service.ts-341-      throw new BadRequestException('User is not active');
+--
+src/modules/auth/auth.service.ts-346-        'This account does not support password login',
+src/modules/auth/auth.service.ts-347-      );
+src/modules/auth/auth.service.ts-348-    }
+src/modules/auth/auth.service.ts-349-
+src/modules/auth/auth.service.ts-350-    const isPasswordMatch = await bcrypt.compare(
+src/modules/auth/auth.service.ts-351-      payload.password,
+src/modules/auth/auth.service.ts-352-      isUserExist.password,
+src/modules/auth/auth.service.ts-353-    );
+src/modules/auth/auth.service.ts-354-
+src/modules/auth/auth.service.ts-355-    if (!isPasswordMatch) {
+src/modules/auth/auth.service.ts-356-      throw new UnauthorizedException('Invalid Credentials');
+src/modules/auth/auth.service.ts-357-    }
+src/modules/auth/auth.service.ts-358-
+src/modules/auth/auth.service.ts-359-    const { ip, userAgent, device } = this.generateSessionInfo(req);
+src/modules/auth/auth.service.ts-360-
+src/modules/auth/auth.service.ts-361-    const session = await this.prisma.session.create({
+src/modules/auth/auth.service.ts-362-      data: {
+src/modules/auth/auth.service.ts-363-        userId: isUserExist.id,
+src/modules/auth/auth.service.ts-364-        ipAddress: ip,
+src/modules/auth/auth.service.ts-365-        userAgent,
+src/modules/auth/auth.service.ts-366-        device,
+src/modules/auth/auth.service.ts-367-        loginAt: new Date(),
+src/modules/auth/auth.service.ts-368-      },
+src/modules/auth/auth.service.ts-369-    });
+src/modules/auth/auth.service.ts-370-
+src/modules/auth/auth.service.ts:371:    const accessToken = this.generateJwtToken({
+src/modules/auth/auth.service.ts-372-      id: isUserExist.id,
+src/modules/auth/auth.service.ts-373-      email: isUserExist.email,
+src/modules/auth/auth.service.ts-374-      role: isUserExist.role,
+src/modules/auth/auth.service.ts-375-      sessionId: session.id,
+src/modules/auth/auth.service.ts-376-    });
+src/modules/auth/auth.service.ts-377-
+src/modules/auth/auth.service.ts:378:    return sendResponse('User logged in successfully', { accessToken });
+src/modules/auth/auth.service.ts-379-  }
+src/modules/auth/auth.service.ts-380-
+src/modules/auth/auth.service.ts:381:  async getMe(userId: string) {
+src/modules/auth/auth.service.ts-382-    const user = await this.prisma.user.findUnique({
+src/modules/auth/auth.service.ts-383-      where: { id: userId },
+src/modules/auth/auth.service.ts-384-      omit: {
+src/modules/auth/auth.service.ts-385-        password: true,
+src/modules/auth/auth.service.ts-386-        isDeleted: true,
+src/modules/auth/auth.service.ts-387-        isVerified: true,
+src/modules/auth/auth.service.ts-388-        registrationTime: true,
+src/modules/auth/auth.service.ts-389-        createdAt: true,
+src/modules/auth/auth.service.ts-390-        updatedAt: true,
+
+=== EXISTING AUTH TEST LOCATIONS ===
+test/e2e/marketplace-algorithm.api.spec.ts-5-
+test/e2e/marketplace-algorithm.api.spec.ts-6-const prisma = new PrismaClient();
+test/e2e/marketplace-algorithm.api.spec.ts-7-
+test/e2e/marketplace-algorithm.api.spec.ts-8-test.afterAll(async () => {
+test/e2e/marketplace-algorithm.api.spec.ts-9-  await prisma.$disconnect();
+test/e2e/marketplace-algorithm.api.spec.ts-10-});
+test/e2e/marketplace-algorithm.api.spec.ts-11-
+test/e2e/marketplace-algorithm.api.spec.ts-12-async function loginOrFail(
+test/e2e/marketplace-algorithm.api.spec.ts-13-  request: APIRequestContext,
+test/e2e/marketplace-algorithm.api.spec.ts-14-  label: string,
+test/e2e/marketplace-algorithm.api.spec.ts-15-  email: string,
+test/e2e/marketplace-algorithm.api.spec.ts-16-): Promise<string> {
+test/e2e/marketplace-algorithm.api.spec.ts:17:  const response = await request.post('/auth/login', {
+test/e2e/marketplace-algorithm.api.spec.ts-18-    data: {
+test/e2e/marketplace-algorithm.api.spec.ts-19-      email,
+test/e2e/marketplace-algorithm.api.spec.ts-20-      password: 'Password123!',
+test/e2e/marketplace-algorithm.api.spec.ts-21-    },
+test/e2e/marketplace-algorithm.api.spec.ts-22-  });
+test/e2e/marketplace-algorithm.api.spec.ts-23-
+test/e2e/marketplace-algorithm.api.spec.ts-24-  const rawBody = await response.text();
+test/e2e/marketplace-algorithm.api.spec.ts-25-
+test/e2e/marketplace-algorithm.api.spec.ts-26-  expect(
+test/e2e/marketplace-algorithm.api.spec.ts-27-    response.ok(),
+test/e2e/marketplace-algorithm.api.spec.ts-28-    `${label} login failed with HTTP ${response.status()}: ${rawBody.slice(0, 500)}`,
+test/e2e/marketplace-algorithm.api.spec.ts-29-  ).toBeTruthy();

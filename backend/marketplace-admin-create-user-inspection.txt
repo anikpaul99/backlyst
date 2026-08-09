@@ -1,0 +1,491 @@
+=== ADMIN CREATE USER CONTROLLER ===
+94-  @ApiOperation({
+95-    summary: 'Get dashboard statistics',
+96-    description:
+97-      'Returns user-related timestamps including registration time, last login time, and last password change time.',
+98-  })
+99-  dashboardStatics(@CurrentUser('id') userId: string) {
+100-    return this.authService.getStatics(userId);
+101-  }
+102-
+103-  @AdminGuard()
+104:  @Post('admin-create-user')
+105-  @ApiBearerAuth('access_token')
+106-  @ApiOperation({
+107-    summary: 'Admin create user',
+108-    description:
+109-      'Creates a new user directly by an admin without OTP verification.',
+110-  })
+111-  adminCreateUser(@Body() payload: CreateUserByAdminDto) {
+112-    return this.authService.createUserWithoutOtp(payload);
+113-  }
+114-
+115-  @Post('/resend-register-otp')
+116-  @ApiOperation({
+117-    summary: 'Resend registration OTP',
+118-    description:
+119-      'Resends a new OTP to the user email for completing registration verification.',
+120-    security: [],
+121-  })
+122-  resendRegistrationVerifyOtp(@Body() payload: ResendRegistrationVerifyOtpDto) {
+123-    return this.authService.resendRegistrationVerifyOtp(payload.email);
+124-  }
+125-
+126-  @UserGuard()
+127-  @Patch('/change-password')
+128-  @ApiBearerAuth('access_token')
+129-  @ApiOperation({
+130-    summary: 'Change password',
+131-    description:
+132-      'Allows an authenticated user to change their password using the current access token.',
+133-  })
+134-  changePassword(
+135-    @Body() payload: ChangePasswordDto,
+136-    @CurrentUser('email') email: string,
+137-  ) {
+138-    return this.passwordService.changePassword(payload, email);
+139-  }
+
+=== ADMIN CREATE USER DTO ===
+DTO_FILE=src/modules/auth/dto/create-user.dto.ts
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import {
+  IsEmail,
+  IsEnum,
+  IsOptional,
+  IsString,
+  MaxLength,
+  MinLength,
+} from 'class-validator';
+import { UserRoleEnum } from 'src/common/enum';
+
+export class CreateUserDto {
+  @IsString()
+  @MinLength(3)
+  @MaxLength(50)
+  @ApiProperty({
+    description: 'Name of the user',
+    example: 'John Doe',
+  })
+  name!: string;
+
+  @IsEmail()
+  @ApiProperty({
+    description: 'Email address of the user',
+    example: 'john.doe@example.com',
+  })
+  email!: string;
+
+  @IsString()
+  @ApiProperty({
+    description: 'Password for the user account',
+    example: '12345678',
+  })
+  password!: string;
+
+  @IsString()
+  @IsOptional()
+  @ApiPropertyOptional({
+    description: 'Image key of the user',
+    example: 'b1_9a2f1b8415412',
+  })
+  imageKey?: string;
+
+  @IsString()
+  @IsOptional()
+  @ApiPropertyOptional({
+    description: 'Referral code used by this user during registration',
+    example: 'ARIF2026',
+  })
+  referralCode?: string;
+}
+
+export class CreateUserByAdminDto extends CreateUserDto {
+  @ApiProperty({ enum: UserRoleEnum })
+  @IsEnum(UserRoleEnum)
+  role!: UserRoleEnum;
+}
+
+=== CREATE USER WITHOUT OTP SERVICE ===
+438-            device: true,
+439-            userAgent: true,
+440-            loginAt: true,
+441-            logoutAt: true,
+442-          },
+443-        },
+444-      },
+445-    });
+446-
+447-    return sendResponse('Profile Information Fetched Successfully', result);
+448-  }
+449-
+450:  async createUserWithoutOtp(createUserByAdmin: CreateUserByAdminDto) {
+451-    const isUserAlreadyExist = await this.prisma.user.findUnique({
+452-      where: { email: createUserByAdmin.email },
+453-    });
+454-
+455-    if (isUserAlreadyExist) {
+456-      throw new ConflictException('User already exist');
+457-    }
+458-
+459-    const hashPassword = await bcrypt.hash(createUserByAdmin.password, 10);
+460-
+461-    const result = await this.prisma.$transaction(async (tx) => {
+462-      const referralCode = await this.generateUniqueReferralCode(
+463-        tx,
+464-        createUserByAdmin.name,
+465-        createUserByAdmin.email,
+466-      );
+467-
+468-      const createdUser = await tx.user.create({
+469-        data: {
+470-          name: createUserByAdmin.name,
+471-          email: createUserByAdmin.email,
+472-          password: hashPassword,
+473-          isVerified: true,
+474-          registrationTime: new Date(),
+475-          status: 'ACTIVE',
+476-          referralCode,
+477-        },
+478-      });
+479-
+480-      await tx.userCreditWallet.create({
+481-        data: {
+482-          userId: createdUser.id,
+483-          earnedTaskCredits: 0,
+484-          visibilityCredits: 0,
+485-        },
+486-      });
+487-
+488-      // UserMatchingProfile is intentionally disabled until the marketplace algorithm rollout.
+489-
+490-      return createdUser;
+491-    });
+492-
+493-    return sendResponse('User Registration Successfully, User can login now.', {
+494-      result,
+495-    });
+496-  }
+497-
+498-  async resendRegistrationVerifyOtp(email: string) {
+499-    const user = await this.prisma.user.findUnique({
+500-      where: { email },
+501-      select: {
+502-        isVerified: true,
+503-        name: true,
+504-      },
+505-    });
+506-
+507-    if (!user) {
+508-      throw new NotFoundException('User not found');
+509-    }
+510-
+511-    if (user.isVerified) {
+512-      throw new ConflictException('User already verified');
+513-    }
+514-
+515-    const now = new Date();
+516-
+517-    const lastOtp = await this.prisma.otpToken.findFirst({
+518-      where: {
+519-        email,
+520-        type: 'EMAIL_VERIFICATION',
+521-      },
+522-      orderBy: { createdAt: 'desc' },
+523-    });
+524-
+525-    // 🚫 Cooldown (60 sec)
+526-    if (lastOtp && now.getTime() - lastOtp.createdAt.getTime() < 60 * 1000) {
+527-      throw new BadRequestException(
+528-        'Please wait before requesting another OTP',
+529-      );
+530-    }
+531-
+532-    const { otp, otpExpiry } = this.generateOtp();
+533-    const otpHash = await bcrypt.hash(otp, 10);
+534-
+535-    await this.prisma.$transaction(async (tx) => {
+536-      await tx.otpToken.deleteMany({
+537-        where: {
+538-          email,
+539-          type: 'EMAIL_VERIFICATION',
+540-          usedAt: null,
+541-        },
+542-      });
+543-
+544-      await tx.otpToken.create({
+545-        data: {
+546-          email,
+547-          tokenHash: otpHash,
+548-          expiresAt: otpExpiry,
+549-          type: 'EMAIL_VERIFICATION',
+550-        },
+551-      });
+552-    });
+553-
+554-    // 🔥 async email (non-blocking)
+555-    this.mail.sendVerificationEmail(email, {
+556-      name: user.name,
+557-      otp,
+558-    });
+559-
+560-    return sendResponse(
+561-      'Verification OTP resent successfully. Check your email.',
+562-    );
+563-  }
+564-
+565-  async logOut(userId: string, sessionId: string) {
+566-    const result = await this.prisma.session.updateMany({
+567-      where: {
+568-        id: sessionId,
+569-        userId,
+570-        logoutAt: null,
+571-      },
+572-      data: {
+573-        logoutAt: new Date(),
+574-      },
+575-    });
+576-
+577-    if (result.count === 0) {
+578-      throw new NotFoundException('Session not found');
+579-    }
+580-
+581-    this.messagingGateway.disconnectSession(sessionId, 'Logged out');
+582-
+583-    return sendResponse('Logged out successfully');
+584-  }
+585-
+586-  async logOutAllDevices(userId: string) {
+587-    const activeSessions = await this.prisma.session.findMany({
+588-      where: {
+589-        userId,
+590-        logoutAt: null,
+591-      },
+592-      select: {
+593-        id: true,
+594-      },
+595-    });
+596-
+597-    if (activeSessions.length === 0) {
+598-      throw new NotFoundException('No active sessions found');
+599-    }
+600-
+601-    await this.prisma.session.updateMany({
+602-      where: {
+603-        userId,
+604-        logoutAt: null,
+605-      },
+606-      data: {
+607-        logoutAt: new Date(),
+608-      },
+609-    });
+610-
+611-    for (const session of activeSessions) {
+612-      this.messagingGateway.disconnectSession(
+613-        session.id,
+614-        'Logged out from all devices',
+615-      );
+616-    }
+617-
+618-    return sendResponse('Logged out from all devices successfully');
+619-  }
+620-
+621-  async logOutSession(userId: string, sessionId: string) {
+622-    const result = await this.prisma.session.updateMany({
+623-      where: {
+624-        id: sessionId,
+625-        userId,
+626-        logoutAt: null,
+627-      },
+628-      data: {
+629-        logoutAt: new Date(),
+630-      },
+
+=== USER MODEL ===
+model User {
+  id                                     String            @id @default(uuid())
+  name                                   String
+  email                                  String            @unique
+  referralCode                           String?           @unique
+  isReferralEnabled                      Boolean           @default(true)
+  role                                   UserRole          @default(USER)
+  companyName                            String?
+  businessType                           UserBusinessType?
+  imageKey                               String?
+  imageUrl                               String?
+  country                                String?
+  phoneNumber                            String?
+  vatUid                                 String?
+  password                               String?
+  notificationTaskStatusUpdates          Boolean           @default(true)
+  notificationCreditBalanceAlerts        Boolean           @default(true)
+  notificationDisputeReviewNotifications Boolean           @default(true)
+  notificationSystemAnnouncements        Boolean           @default(false)
+  taskAutoAcceptTasks                    Boolean           @default(false)
+  taskManualReviewRequired               Boolean           @default(true)
+
+  lastPasswordChangeTime DateTime?
+  registrationTime       DateTime?
+
+  isVerified Boolean    @default(false)
+  status     UserStatus @default(NOT_VERIFIED)
+  isDeleted  Boolean    @default(false)
+
+  suspendStart DateTime?
+  suspendEnd   DateTime?
+
+  punishmentReason String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  creditLogsAsActor      CreditLog[]             @relation("CreditLogActor")
+  adminCreditAdjustments AdminCreditAdjustment[] @relation("AdminCreditAdjustments")
+  referralApprovals      UserReferral[]          @relation("ReferralApprovedBy")
+  referralRevocations    UserReferral[]          @relation("ReferralRevokedBy")
+  adminReferralAuditLogs AdminReferralAuditLog[] @relation("AdminReferralAuditAdmin")
+  referralProgramFreezes ReferralProgramConfig[] @relation("ReferralProgramFrozenBy")
+
+  websiteWalletLockAudits WebsiteWalletLockAudit[] @relation("WebsiteWalletLockAdmin")
+
+  sentMessages           Message[]               @relation("SenderMessages")
+  receivedMessages       Message[]               @relation("ReceiverMessages")
+  messageReports         MessageReport[]         @relation("MessageReporter")
+  notificationsReceived  Notification[]          @relation("UserNotificationsReceived")
+  notificationsActed     Notification[]          @relation("UserNotificationsActed")
+  notificationPreference NotificationPreference?
+  reviewedMessageReports MessageReport[]         @relation("MessageReportReviewer")
+
+  requesterPlacementTasks     PlacementTask[]             @relation("RequesterPlacementTasks")
+  selectedProviderTasks       PlacementTask[]             @relation("SelectedProviderTasks")
+  placementApplications       PlacementApplication[]      @relation("ProviderPlacementApplications")
+  taskFlowsAsRequester        TaskFlow[]                  @relation("TaskFlowRequester")
+  taskFlowsAsProvider         TaskFlow[]                  @relation("TaskFlowProvider")
+  taskFlowsAsActor            TaskFlow[]                  @relation("TaskFlowActor")
+  requestedDeadlineExtensions TaskDeadlineExtension[]     @relation("RequestedDeadlineExtensions")
+  respondedDeadlineExtensions TaskDeadlineExtension[]     @relation("RespondedDeadlineExtensions")
+  creditWallet                UserCreditWallet?
+  creditLogs                  CreditLog[]                 @relation("UserCreditLogs")
+  subscriptionCreditBatches   SubscriptionCreditBatch[]
+  referralsSent               UserReferral[]              @relation("ReferrerUser")
+  referralsReceived           UserReferral[]              @relation("ReferredUser")
+  userGovernanceNotes         UserGovernanceNote[]        @relation("GovernanceNoteSubject")
+  userGovernanceNotesAuthored UserGovernanceNote[]        @relation("GovernanceNoteAdmin")
+  websites                    Website[]
+  weeklyContributions         WebsiteWeeklyContribution[]
+  verifiedPlacements          WebsiteVerifiedPlacement[]
+  websiteActivityStreaks      WebsiteActivityStreak[]
+  generatedAnalyticsReports   AdminAnalyticsReport[]      @relation("AdminGeneratedAnalyticsReports")
+  sessions                    Session[]
+  subscriptions               Subscription[]
+  governanceNotes             AdminUserGovernanceNote[]   @relation("AdminGovernanceNoteSubject")
+  governanceNotesAuthored     AdminUserGovernanceNote[]   @relation("AdminGovernanceNoteAdmin")
+
+  websiteVerifications            WebsiteVerification[]    @relation("AdminUserManualReviews")
+  authProviderAccounts            AuthProviderAccount[]
+  userLegalAcceptances            UserLegalAcceptance[]
+  legalDocumentVersions           LegalDocumentVersion[]
+  websiteMatchingProfiles         WebsiteMatchingProfile[]
+  providerOpportunityImpressions  OpportunityImpression[]  @relation("OpportunityProvider")
+  requesterOpportunityImpressions OpportunityImpression[]  @relation("OpportunityRequester")
+  marketplaceOverridesCreated     MarketplaceOverride[]    @relation("MarketplaceOverrideAdmin")
+
+  publisher Publisher?
+}
+
+=== USER CREDIT WALLET MODEL ===
+model UserCreditWallet {
+  id                      String   @id @default(cuid())
+  userId                  String   @unique
+  subscriptionTaskCredits Int      @default(0)
+  earnedTaskCredits       Int      @default(0)
+  purchasedTaskCredits    Int      @default(0)
+  referralTaskCredits     Int      @default(0)
+  visibilityCredits       Int      @default(0)
+  createdAt               DateTime @default(now())
+  updatedAt               DateTime @updatedAt
+
+  user                      User                      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  subscriptionCreditBatches SubscriptionCreditBatch[]
+  creditLogs                CreditLog[]
+}
+
+=== EXISTING ADMIN CREATE USER TESTS ===
+
+=== CURRENT ADMIN FIXTURE AND AUTH TEST ===
+test/marketplace-seed.ts-85-        visibilityCredits: 200,
+test/marketplace-seed.ts-86-        visibilityActiveUntil,
+test/marketplace-seed.ts-87-      },
+test/marketplace-seed.ts-88-    });
+test/marketplace-seed.ts-89-  };
+test/marketplace-seed.ts-90-
+test/marketplace-seed.ts-91-  // Deterministic administrator fixture for TC-WF-003.
+test/marketplace-seed.ts-92-  await prisma.user.upsert({
+test/marketplace-seed.ts:93:    where: { email: 'admin.e2e@backlyst.test' },
+test/marketplace-seed.ts-94-    create: {
+test/marketplace-seed.ts-95-      name: 'E2E Test Administrator',
+test/marketplace-seed.ts:96:      email: 'admin.e2e@backlyst.test',
+test/marketplace-seed.ts-97-      password: passwordHash,
+test/marketplace-seed.ts-98-      role: UserRole.ADMIN,
+test/marketplace-seed.ts-99-      isVerified: true,
+test/marketplace-seed.ts-100-      status: 'ACTIVE',
+test/marketplace-seed.ts-101-    },
+test/marketplace-seed.ts-102-    update: {
+test/marketplace-seed.ts-103-      password: passwordHash,
+test/marketplace-seed.ts-104-      role: UserRole.ADMIN,
+test/marketplace-seed.ts-105-      isVerified: true,
+test/marketplace-seed.ts-106-      isDeleted: false,
+test/marketplace-seed.ts-107-      status: 'ACTIVE',
+test/marketplace-seed.ts-108-    },
+test/marketplace-seed.ts-109-  });
+test/marketplace-seed.ts-110-
+test/marketplace-seed.ts-111-  // 1. Seed Requester User & Credit Wallet
+test/marketplace-seed.ts-112-  const requester = await prisma.user.upsert({
+test/marketplace-seed.ts-113-    where: { email: 'requester.e2e@backlyst.test' },
+test/marketplace-seed.ts-114-    create: {
+test/marketplace-seed.ts-115-      name: 'E2E Test Requester',
+test/marketplace-seed.ts-116-      email: 'requester.e2e@backlyst.test',
+test/marketplace-seed.ts-117-      password: passwordHash,
+test/marketplace-seed.ts-118-      role: UserRole.USER,
+test/marketplace-seed.ts-119-      isVerified: true,
+test/marketplace-seed.ts-120-      status: 'ACTIVE',
+--
+test/e2e/marketplace-algorithm.api.spec.ts-761-    await assertPasswordLoginWorkflow(request, {
+test/e2e/marketplace-algorithm.api.spec.ts-762-      testId: 'TC-WF-002',
+test/e2e/marketplace-algorithm.api.spec.ts-763-      actorLabel: 'Requester',
+test/e2e/marketplace-algorithm.api.spec.ts-764-      email: 'requester.e2e@backlyst.test',
+test/e2e/marketplace-algorithm.api.spec.ts-765-      expectedName: 'E2E Test Requester',
+test/e2e/marketplace-algorithm.api.spec.ts-766-      expectedRole: 'USER',
+test/e2e/marketplace-algorithm.api.spec.ts-767-    });
+test/e2e/marketplace-algorithm.api.spec.ts-768-  });
+test/e2e/marketplace-algorithm.api.spec.ts:769:  test('8. TC-WF-003 Administrator Password Login & Current User Contract', async ({
+test/e2e/marketplace-algorithm.api.spec.ts-770-    request,
+test/e2e/marketplace-algorithm.api.spec.ts-771-  }) => {
+test/e2e/marketplace-algorithm.api.spec.ts-772-    await assertPasswordLoginWorkflow(request, {
+test/e2e/marketplace-algorithm.api.spec.ts-773-      testId: 'TC-WF-003',
+test/e2e/marketplace-algorithm.api.spec.ts-774-      actorLabel: 'Administrator',
+test/e2e/marketplace-algorithm.api.spec.ts:775:      email: 'admin.e2e@backlyst.test',
+test/e2e/marketplace-algorithm.api.spec.ts-776-      expectedName: 'E2E Test Administrator',
+test/e2e/marketplace-algorithm.api.spec.ts-777-      expectedRole: 'ADMIN',
+test/e2e/marketplace-algorithm.api.spec.ts-778-    });
+test/e2e/marketplace-algorithm.api.spec.ts-779-  });
+test/e2e/marketplace-algorithm.api.spec.ts-780-  test('9. TC-WF-004 Logout Authenticated Actor', async ({ request }) => {
+test/e2e/marketplace-algorithm.api.spec.ts-781-    const email = 'provider.active.e2e@backlyst.test';
+test/e2e/marketplace-algorithm.api.spec.ts-782-    const userAgent = `Backlyst-Marketplace-E2E/TC-WF-004-${Date.now()}`;
+test/e2e/marketplace-algorithm.api.spec.ts-783-
+test/e2e/marketplace-algorithm.api.spec.ts-784-    const provider = await prisma.user.findUniqueOrThrow({
+test/e2e/marketplace-algorithm.api.spec.ts-785-      where: {
+test/e2e/marketplace-algorithm.api.spec.ts-786-        email,
+test/e2e/marketplace-algorithm.api.spec.ts-787-      },
+test/e2e/marketplace-algorithm.api.spec.ts-788-      select: {
+test/e2e/marketplace-algorithm.api.spec.ts-789-        id: true,
+test/e2e/marketplace-algorithm.api.spec.ts-790-      },
+test/e2e/marketplace-algorithm.api.spec.ts-791-    });
+test/e2e/marketplace-algorithm.api.spec.ts-792-
+test/e2e/marketplace-algorithm.api.spec.ts-793-    const activeSessionsBefore = await prisma.session.count({
+test/e2e/marketplace-algorithm.api.spec.ts-794-      where: {
+test/e2e/marketplace-algorithm.api.spec.ts-795-        userId: provider.id,
+test/e2e/marketplace-algorithm.api.spec.ts-796-        logoutAt: null,
+test/e2e/marketplace-algorithm.api.spec.ts-797-      },
+test/e2e/marketplace-algorithm.api.spec.ts-798-    });
+test/e2e/marketplace-algorithm.api.spec.ts-799-

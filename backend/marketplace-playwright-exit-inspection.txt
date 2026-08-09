@@ -1,0 +1,447 @@
+=== PLAYWRIGHT CONFIG ===
+import { defineConfig, devices } from '@playwright/test';
+
+export default defineConfig({
+  testDir: './test/e2e',
+  globalSetup: './test/e2e/global-setup.ts',
+  timeout: 60000,
+  expect: {
+    timeout: 10000,
+  },
+  fullyParallel: false,
+  forbidOnly: !!process.env.CI,
+  retries: process.env.CI ? 2 : 0,
+  workers: 1,
+  reporter: [
+    ['html', { open: 'never', outputFolder: 'playwright-report' }],
+    ['list'],
+  ],
+  use: {
+    baseURL: process.env.BACKEND_URL || 'http://localhost:5001',
+    trace: 'on',
+    screenshot: 'on',
+    video: 'on-first-retry',
+  },
+  projects: [
+    {
+      name: 'api',
+      testMatch: /.*\.api\.spec\.ts/,
+    },
+    {
+      name: 'chromium',
+      use: { ...devices['Desktop Chrome'] },
+      testMatch: /.*\.browser\.spec\.ts/,
+    },
+  ],
+});
+
+=== GLOBAL TEARDOWN FILE RESOLUTION ===
+test/e2e/global-setup.ts-196-        '=== MARKETPLACE BACKEND LOG ===',
+test/e2e/global-setup.ts-197-        readBackendLog(),
+test/e2e/global-setup.ts-198-      ].join('\n'),
+test/e2e/global-setup.ts-199-    );
+test/e2e/global-setup.ts-200-  }
+test/e2e/global-setup.ts-201-
+test/e2e/global-setup.ts-202-  console.log(`PLAYWRIGHT_BACKEND_PID=${backend.pid}`);
+test/e2e/global-setup.ts-203-  console.log('PLAYWRIGHT_GLOBAL_SETUP=PASS');
+test/e2e/global-setup.ts-204-
+test/e2e/global-setup.ts-205-  return async (): Promise<void> => {
+test/e2e/global-setup.ts:206:    console.log('PLAYWRIGHT_GLOBAL_TEARDOWN=STARTED');
+test/e2e/global-setup.ts-207-
+test/e2e/global-setup.ts-208-    await stopBackend(backend);
+test/e2e/global-setup.ts-209-    await closeLogStream(logStream);
+test/e2e/global-setup.ts-210-
+test/e2e/global-setup.ts-211-    console.log('PLAYWRIGHT_BACKEND_STOPPED=PASS');
+test/e2e/global-setup.ts:212:    console.log('PLAYWRIGHT_GLOBAL_TEARDOWN=PASS');
+test/e2e/global-setup.ts-213-  };
+test/e2e/global-setup.ts-214-}
+
+=== FORCED PROCESS EXIT LOGIC ===
+test/e2e/global-setup.ts-79-      throw new Error(
+test/e2e/global-setup.ts-80-        `Marketplace backend exited before becoming ready. Exit code: ${backend.exitCode}`,
+test/e2e/global-setup.ts-81-      );
+test/e2e/global-setup.ts-82-    }
+test/e2e/global-setup.ts-83-
+test/e2e/global-setup.ts-84-    await sleep(500);
+test/e2e/global-setup.ts-85-  }
+test/e2e/global-setup.ts-86-
+test/e2e/global-setup.ts-87-  throw new Error(
+test/e2e/global-setup.ts-88-    `Marketplace backend did not become ready at ${backendUrl} within 60 seconds.`,
+test/e2e/global-setup.ts-89-  );
+test/e2e/global-setup.ts-90-}
+test/e2e/global-setup.ts-91-
+test/e2e/global-setup.ts-92-async function stopBackend(backend: ChildProcess): Promise<void> {
+test/e2e/global-setup.ts-93-  if (backend.exitCode !== null) {
+test/e2e/global-setup.ts-94-    return;
+test/e2e/global-setup.ts-95-  }
+test/e2e/global-setup.ts-96-
+test/e2e/global-setup.ts:97:  backend.kill('SIGTERM');
+test/e2e/global-setup.ts-98-
+test/e2e/global-setup.ts-99-  await Promise.race([once(backend, 'exit'), sleep(5000)]);
+test/e2e/global-setup.ts-100-
+test/e2e/global-setup.ts-101-  if (backend.exitCode === null) {
+test/e2e/global-setup.ts:102:    backend.kill('SIGKILL');
+test/e2e/global-setup.ts-103-    await once(backend, 'exit').catch(() => undefined);
+test/e2e/global-setup.ts-104-  }
+test/e2e/global-setup.ts-105-}
+test/e2e/global-setup.ts-106-
+test/e2e/global-setup.ts-107-async function closeLogStream(logStream: WriteStream): Promise<void> {
+test/e2e/global-setup.ts-108-  if (logStream.closed) {
+test/e2e/global-setup.ts-109-    return;
+test/e2e/global-setup.ts-110-  }
+test/e2e/global-setup.ts-111-
+test/e2e/global-setup.ts-112-  await new Promise<void>((resolvePromise) => {
+test/e2e/global-setup.ts-113-    logStream.end(resolvePromise);
+test/e2e/global-setup.ts-114-  });
+test/e2e/global-setup.ts-115-}
+test/e2e/global-setup.ts-116-
+test/e2e/global-setup.ts-117-function readBackendLog(): string {
+test/e2e/global-setup.ts-118-  try {
+test/e2e/global-setup.ts-119-    return readFileSync(SERVER_LOG_PATH, 'utf-8');
+test/e2e/global-setup.ts-120-  } catch {
+--
+test/reset-marketplace-e2e.ts-30-  const prisma = new PrismaClient();
+test/reset-marketplace-e2e.ts-31-
+test/reset-marketplace-e2e.ts-32-  try {
+test/reset-marketplace-e2e.ts-33-    await seedMarketplaceTestData(prisma);
+test/reset-marketplace-e2e.ts-34-    console.log('E2E_DATABASE_SEED=PASS');
+test/reset-marketplace-e2e.ts-35-  } finally {
+test/reset-marketplace-e2e.ts-36-    await prisma.$disconnect();
+test/reset-marketplace-e2e.ts-37-  }
+test/reset-marketplace-e2e.ts-38-}
+test/reset-marketplace-e2e.ts-39-
+test/reset-marketplace-e2e.ts-40-async function main(): Promise<void> {
+test/reset-marketplace-e2e.ts-41-  await resetAndSeedMarketplaceE2E();
+test/reset-marketplace-e2e.ts-42-}
+test/reset-marketplace-e2e.ts-43-
+test/reset-marketplace-e2e.ts-44-if (require.main === module) {
+test/reset-marketplace-e2e.ts-45-  main().catch((error: unknown) => {
+test/reset-marketplace-e2e.ts-46-    console.error('E2E_RESET_AND_SEED=FAILED');
+test/reset-marketplace-e2e.ts-47-    console.error(error);
+test/reset-marketplace-e2e.ts:48:    process.exitCode = 1;
+test/reset-marketplace-e2e.ts-49-  });
+test/reset-marketplace-e2e.ts-50-}
+--
+test/run-marketplace-e2e.ts-76-
+test/run-marketplace-e2e.ts-77-  if (result.error) {
+test/run-marketplace-e2e.ts-78-    throw result.error;
+test/run-marketplace-e2e.ts-79-  }
+test/run-marketplace-e2e.ts-80-
+test/run-marketplace-e2e.ts-81-  const exitCode = result.status ?? 1;
+test/run-marketplace-e2e.ts-82-
+test/run-marketplace-e2e.ts-83-  if (exitCode === 0) {
+test/run-marketplace-e2e.ts-84-    console.log('MARKETPLACE_E2E_RUN=PASS');
+test/run-marketplace-e2e.ts-85-  } else {
+test/run-marketplace-e2e.ts-86-    console.error(`MARKETPLACE_E2E_RUN=FAILED exitCode=${exitCode}`);
+test/run-marketplace-e2e.ts-87-  }
+test/run-marketplace-e2e.ts-88-
+test/run-marketplace-e2e.ts-89-  return exitCode;
+test/run-marketplace-e2e.ts-90-}
+test/run-marketplace-e2e.ts-91-
+test/run-marketplace-e2e.ts-92-if (require.main === module) {
+test/run-marketplace-e2e.ts-93-  try {
+test/run-marketplace-e2e.ts:94:    process.exitCode = runMarketplaceE2E();
+test/run-marketplace-e2e.ts-95-  } catch (error: unknown) {
+test/run-marketplace-e2e.ts-96-    console.error('MARKETPLACE_E2E_RUN=FAILED');
+test/run-marketplace-e2e.ts-97-
+test/run-marketplace-e2e.ts-98-    console.error(error instanceof Error ? error.message : String(error));
+test/run-marketplace-e2e.ts-99-
+test/run-marketplace-e2e.ts:100:    process.exitCode = 1;
+test/run-marketplace-e2e.ts-101-  }
+test/run-marketplace-e2e.ts-102-}
+
+=== GLOBAL TEARDOWN IMPLEMENTATION ===
+TEARDOWN_FILE=test/e2e/global-setup.ts
+import {
+  mkdirSync,
+  createWriteStream,
+  readFileSync,
+  type WriteStream,
+} from 'node:fs';
+import { request as httpRequest } from 'node:http';
+import { once } from 'node:events';
+import { dirname, resolve } from 'node:path';
+import { spawn, type ChildProcess } from 'node:child_process';
+
+import type { FullConfig } from '@playwright/test';
+
+import { resetAndSeedMarketplaceE2E } from '../reset-marketplace-e2e';
+
+const SERVER_LOG_PATH = resolve('test-results/marketplace-backend.log');
+
+function sleep(milliseconds: number): Promise<void> {
+  return new Promise((resolvePromise) => {
+    setTimeout(resolvePromise, milliseconds);
+  });
+}
+
+function resolveBackendUrl(config: FullConfig): string {
+  const apiProject = config.projects.find((project) => project.name === 'api');
+
+  const configuredBaseUrl = apiProject?.use.baseURL;
+
+  if (typeof configuredBaseUrl === 'string') {
+    return configuredBaseUrl;
+  }
+
+  return process.env.BACKEND_URL ?? 'http://localhost:5001';
+}
+
+async function isBackendReachable(backendUrl: string): Promise<boolean> {
+  const target = new URL('/', backendUrl);
+
+  return new Promise((resolvePromise) => {
+    const request = httpRequest(
+      {
+        protocol: target.protocol,
+        hostname: target.hostname,
+        port: target.port,
+        path: target.pathname,
+        method: 'GET',
+        timeout: 1000,
+      },
+      (response) => {
+        response.resume();
+        resolvePromise(true);
+      },
+    );
+
+    request.on('timeout', () => {
+      request.destroy();
+      resolvePromise(false);
+    });
+
+    request.on('error', () => {
+      resolvePromise(false);
+    });
+
+    request.end();
+  });
+}
+
+async function waitForBackend(
+  backend: ChildProcess,
+  backendUrl: string,
+): Promise<void> {
+  for (let attempt = 1; attempt <= 120; attempt += 1) {
+    if (await isBackendReachable(backendUrl)) {
+      console.log(`PLAYWRIGHT_BACKEND_READY=${backendUrl}`);
+      return;
+    }
+
+    if (backend.exitCode !== null) {
+      throw new Error(
+        `Marketplace backend exited before becoming ready. Exit code: ${backend.exitCode}`,
+      );
+    }
+
+    await sleep(500);
+  }
+
+  throw new Error(
+    `Marketplace backend did not become ready at ${backendUrl} within 60 seconds.`,
+  );
+}
+
+async function stopBackend(backend: ChildProcess): Promise<void> {
+  if (backend.exitCode !== null) {
+    return;
+  }
+
+  backend.kill('SIGTERM');
+
+  await Promise.race([once(backend, 'exit'), sleep(5000)]);
+
+  if (backend.exitCode === null) {
+    backend.kill('SIGKILL');
+    await once(backend, 'exit').catch(() => undefined);
+  }
+}
+
+async function closeLogStream(logStream: WriteStream): Promise<void> {
+  if (logStream.closed) {
+    return;
+  }
+
+  await new Promise<void>((resolvePromise) => {
+    logStream.end(resolvePromise);
+  });
+}
+
+function readBackendLog(): string {
+  try {
+    return readFileSync(SERVER_LOG_PATH, 'utf-8');
+  } catch {
+    return 'Backend log could not be read.';
+  }
+}
+
+export default async function marketplaceGlobalSetup(
+  config: FullConfig,
+): Promise<() => Promise<void>> {
+  console.log('PLAYWRIGHT_GLOBAL_SETUP=STARTED');
+
+  const backendUrl = resolveBackendUrl(config);
+  const parsedBackendUrl = new URL(backendUrl);
+
+  if (parsedBackendUrl.protocol !== 'http:') {
+    throw new Error(
+      `E2E backend must use HTTP locally, received "${parsedBackendUrl.protocol}".`,
+    );
+  }
+
+  if (!['localhost', '127.0.0.1', '::1'].includes(parsedBackendUrl.hostname)) {
+    throw new Error(
+      `E2E backend must use an approved local host, received "${parsedBackendUrl.hostname}".`,
+    );
+  }
+
+  if (await isBackendReachable(backendUrl)) {
+    throw new Error(
+      `E2E backend startup refused: ${backendUrl} is already serving requests. Stop the existing server first.`,
+    );
+  }
+
+  await resetAndSeedMarketplaceE2E();
+
+  mkdirSync(dirname(SERVER_LOG_PATH), {
+    recursive: true,
+  });
+
+  const logStream = createWriteStream(SERVER_LOG_PATH, {
+    flags: 'w',
+  });
+
+  const port = parsedBackendUrl.port || '5001';
+
+  const backend = spawn(
+    process.execPath,
+    ['-r', 'ts-node/register', '-r', 'tsconfig-paths/register', 'src/main.ts'],
+    {
+      cwd: process.cwd(),
+      env: {
+        ...process.env,
+        NODE_ENV: 'test',
+        PORT: port,
+        BACKEND_URL: backendUrl,
+      },
+      stdio: ['ignore', 'pipe', 'pipe'],
+    },
+  );
+
+  backend.stdout.pipe(logStream, {
+    end: false,
+  });
+
+  backend.stderr.pipe(logStream, {
+    end: false,
+  });
+
+  try {
+    await waitForBackend(backend, backendUrl);
+  } catch (error) {
+    await stopBackend(backend);
+    await closeLogStream(logStream);
+
+    throw new Error(
+      [
+        error instanceof Error ? error.message : String(error),
+        '',
+        '=== MARKETPLACE BACKEND LOG ===',
+        readBackendLog(),
+      ].join('\n'),
+    );
+  }
+
+  console.log(`PLAYWRIGHT_BACKEND_PID=${backend.pid}`);
+  console.log('PLAYWRIGHT_GLOBAL_SETUP=PASS');
+
+  return async (): Promise<void> => {
+    console.log('PLAYWRIGHT_GLOBAL_TEARDOWN=STARTED');
+
+    await stopBackend(backend);
+    await closeLogStream(logStream);
+
+    console.log('PLAYWRIGHT_BACKEND_STOPPED=PASS');
+    console.log('PLAYWRIGHT_GLOBAL_TEARDOWN=PASS');
+  };
+}
+
+=== BACKEND PROCESS STATE MANAGEMENT ===
+test/e2e/global-setup.ts-138-
+test/e2e/global-setup.ts-139-  if (!['localhost', '127.0.0.1', '::1'].includes(parsedBackendUrl.hostname)) {
+test/e2e/global-setup.ts-140-    throw new Error(
+test/e2e/global-setup.ts-141-      `E2E backend must use an approved local host, received "${parsedBackendUrl.hostname}".`,
+test/e2e/global-setup.ts-142-    );
+test/e2e/global-setup.ts-143-  }
+test/e2e/global-setup.ts-144-
+test/e2e/global-setup.ts-145-  if (await isBackendReachable(backendUrl)) {
+test/e2e/global-setup.ts-146-    throw new Error(
+test/e2e/global-setup.ts-147-      `E2E backend startup refused: ${backendUrl} is already serving requests. Stop the existing server first.`,
+test/e2e/global-setup.ts-148-    );
+test/e2e/global-setup.ts-149-  }
+test/e2e/global-setup.ts-150-
+test/e2e/global-setup.ts-151-  await resetAndSeedMarketplaceE2E();
+test/e2e/global-setup.ts-152-
+test/e2e/global-setup.ts-153-  mkdirSync(dirname(SERVER_LOG_PATH), {
+test/e2e/global-setup.ts-154-    recursive: true,
+test/e2e/global-setup.ts-155-  });
+test/e2e/global-setup.ts-156-
+test/e2e/global-setup.ts-157-  const logStream = createWriteStream(SERVER_LOG_PATH, {
+test/e2e/global-setup.ts-158-    flags: 'w',
+test/e2e/global-setup.ts-159-  });
+test/e2e/global-setup.ts-160-
+test/e2e/global-setup.ts-161-  const port = parsedBackendUrl.port || '5001';
+test/e2e/global-setup.ts-162-
+test/e2e/global-setup.ts:163:  const backend = spawn(
+test/e2e/global-setup.ts-164-    process.execPath,
+test/e2e/global-setup.ts-165-    ['-r', 'ts-node/register', '-r', 'tsconfig-paths/register', 'src/main.ts'],
+test/e2e/global-setup.ts-166-    {
+test/e2e/global-setup.ts-167-      cwd: process.cwd(),
+test/e2e/global-setup.ts-168-      env: {
+test/e2e/global-setup.ts-169-        ...process.env,
+test/e2e/global-setup.ts-170-        NODE_ENV: 'test',
+test/e2e/global-setup.ts-171-        PORT: port,
+test/e2e/global-setup.ts-172-        BACKEND_URL: backendUrl,
+test/e2e/global-setup.ts-173-      },
+test/e2e/global-setup.ts-174-      stdio: ['ignore', 'pipe', 'pipe'],
+test/e2e/global-setup.ts-175-    },
+test/e2e/global-setup.ts-176-  );
+test/e2e/global-setup.ts-177-
+test/e2e/global-setup.ts-178-  backend.stdout.pipe(logStream, {
+test/e2e/global-setup.ts-179-    end: false,
+test/e2e/global-setup.ts-180-  });
+test/e2e/global-setup.ts-181-
+test/e2e/global-setup.ts-182-  backend.stderr.pipe(logStream, {
+test/e2e/global-setup.ts-183-    end: false,
+test/e2e/global-setup.ts-184-  });
+test/e2e/global-setup.ts-185-
+test/e2e/global-setup.ts-186-  try {
+test/e2e/global-setup.ts-187-    await waitForBackend(backend, backendUrl);
+test/e2e/global-setup.ts-188-  } catch (error) {
+test/e2e/global-setup.ts-189-    await stopBackend(backend);
+test/e2e/global-setup.ts-190-    await closeLogStream(logStream);
+test/e2e/global-setup.ts-191-
+test/e2e/global-setup.ts-192-    throw new Error(
+test/e2e/global-setup.ts-193-      [
+test/e2e/global-setup.ts-194-        error instanceof Error ? error.message : String(error),
+test/e2e/global-setup.ts-195-        '',
+test/e2e/global-setup.ts-196-        '=== MARKETPLACE BACKEND LOG ===',
+test/e2e/global-setup.ts-197-        readBackendLog(),
+test/e2e/global-setup.ts-198-      ].join('\n'),
+test/e2e/global-setup.ts-199-    );
+test/e2e/global-setup.ts-200-  }
+test/e2e/global-setup.ts-201-
+test/e2e/global-setup.ts:202:  console.log(`PLAYWRIGHT_BACKEND_PID=${backend.pid}`);
+test/e2e/global-setup.ts-203-  console.log('PLAYWRIGHT_GLOBAL_SETUP=PASS');
+test/e2e/global-setup.ts-204-
+test/e2e/global-setup.ts-205-  return async (): Promise<void> => {
+test/e2e/global-setup.ts-206-    console.log('PLAYWRIGHT_GLOBAL_TEARDOWN=STARTED');
+test/e2e/global-setup.ts-207-
+test/e2e/global-setup.ts-208-    await stopBackend(backend);
+test/e2e/global-setup.ts-209-    await closeLogStream(logStream);
+test/e2e/global-setup.ts-210-
+test/e2e/global-setup.ts-211-    console.log('PLAYWRIGHT_BACKEND_STOPPED=PASS');
+test/e2e/global-setup.ts-212-    console.log('PLAYWRIGHT_GLOBAL_TEARDOWN=PASS');
+test/e2e/global-setup.ts-213-  };
+test/e2e/global-setup.ts-214-}

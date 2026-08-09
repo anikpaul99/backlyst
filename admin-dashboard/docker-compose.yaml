@@ -1,0 +1,13 @@
+services:
+  dashboard:
+    image: softvence/backlystapp-dashboard:latest
+    profiles: [prod, dev, dashboard]
+    container_name: backlyst-dashboard
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: always
+    ports:
+      - "3043:3043"
+
+

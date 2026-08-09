@@ -1,0 +1,1251 @@
+=== REPOSITORY GUARD ===
+BRANCH=fix/prisma-migration-history
+HEAD=326fda43996b07cd9d7563cb1922426f1496cedd
+SUBJECT=fix: secure meta-tag website verification workflow
+REMOTE_HEAD=326fda43996b07cd9d7563cb1922426f1496cedd
+STAGED_FILES=0
+
+=== RELEVANT FILE STATUS ===
+ M src/modules/website/website-verification/website-verification.service.ts
+
+=== SEED FIXTURE INSERTION WINDOWS ===
+MARKER=metaTagWebsiteId
+MATCH_LINES=20,265,271,277,280
+MARKER=metaTagVerificationOwner
+MATCH_LINES=240,281,294,478
+MARKER=metaTagVerificationWebsite
+MATCH_LINES=275,479
+MARKER=dnsVerificationOwner
+MATCH_LINES=171,212,225,476
+MARKER=dnsVerificationWebsite
+MATCH_LINES=206,477
+
+--- SEED SECTION 1: LINES 1-104 ---
+     1  import {
+     2    PrismaClient,
+     3    UserRole,
+     4    WebsiteVerificationStatus,
+     5    WebsiteVerificationType,
+     6    WebsiteMarketplaceStatus,
+     7    WebsiteMarketplaceVisibilityStatus,
+     8    PlacementType,
+     9    LinkAttribute,
+    10    CreditWalletType,
+    11  } from '@prisma/client';
+    12  import * as bcrypt from 'bcrypt';
+    13  
+    14  export const MARKETPLACE_E2E_IDS = {
+    15    requesterWebsiteId: '11111111-1111-4111-8111-111111111111',
+    16    activeProviderWebsiteId: '22222222-2222-4222-8222-222222222222',
+    17    restrictedProviderWebsiteId: '33333333-3333-4333-8333-333333333333',
+    18    taxonomyCategoryId: '44444444-4444-4444-8444-444444444444',
+    19    unverifiedWebsiteId: '55555555-5555-4555-8555-555555555555',
+    20    metaTagWebsiteId: '66666666-6666-4666-8666-666666666666',
+    21  } as const;
+    22  
+    23  const LEGACY_MARKETPLACE_E2E_WEBSITE_IDS = [
+    24    'e2e-requester-website-id',
+    25    'e2e-provider-active-website-id',
+    26    'e2e-provider-restricted-website-id',
+    27  ] as const;
+    28  import { assertSafeE2EDatabase } from './support/e2e-database-guard';
+    29  
+    30  export async function seedMarketplaceTestData(prisma: PrismaClient) {
+    31    const database = assertSafeE2EDatabase();
+    32  
+    33    console.log(
+    34      `E2E_DATABASE_GUARD=PASS ${database.host}:${database.port}/${database.database}?schema=${database.schema}`,
+    35    );
+    36  
+    37    // Keep stale non-UUID fixtures out of all marketplace eligibility queries.
+    38    await prisma.website.updateMany({
+    39      where: {
+    40        id: {
+    41          in: [...LEGACY_MARKETPLACE_E2E_WEBSITE_IDS],
+    42        },
+    43      },
+    44      data: {
+    45        isDeleted: true,
+    46      },
+    47    });
+    48    console.log('--- Seeding Marketplace Test Data ---');
+    49  
+    50    const passwordHash = await bcrypt.hash('Password123!', 10);
+    51  
+    52    const visibilityActiveUntil = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
+    53  
+    54    const ensureWebsiteVisibility = async (
+    55      websiteId: string,
+    56      subscriptionTaskCredits = 0,
+    57    ) => {
+    58      await prisma.website.update({
+    59        where: { id: websiteId },
+    60        data: {
+    61          isDeleted: false,
+    62          isFlag: false,
+    63          isWalletLock: false,
+    64          verificationStatus: WebsiteVerificationStatus.VERIFIED,
+    65          verifiedMethod: WebsiteVerificationType.DNS_TXT_RECORD,
+    66          marketplaceVisibilityStatus: WebsiteMarketplaceVisibilityStatus.VISIBLE,
+    67          visibilityGraceStartedAt: null,
+    68          visibilityGraceEndsAt: null,
+    69        },
+    70      });
+    71  
+    72      await prisma.websiteCreditWallet.upsert({
+    73        where: { websiteId },
+    74        create: {
+    75          websiteId,
+    76          subscriptionTaskCredits,
+    77          earnedTaskCredits: 0,
+    78          allocatedPurchasedCredits: 0,
+    79          allocatedReferralCredits: 0,
+    80          visibilityCredits: 200,
+    81          visibilityActiveUntil,
+    82        },
+    83        update: {
+    84          subscriptionTaskCredits,
+    85          earnedTaskCredits: 0,
+    86          allocatedPurchasedCredits: 0,
+    87          allocatedReferralCredits: 0,
+    88          visibilityCredits: 200,
+    89          visibilityActiveUntil,
+    90        },
+    91      });
+    92    };
+    93  
+    94    // Deterministic enabled taxonomy fixture for TC-WF-008.
+    95    await prisma.marketplaceCategory.upsert({
+    96      where: {
+    97        id: MARKETPLACE_E2E_IDS.taxonomyCategoryId,
+    98      },
+    99      create: {
+   100        id: MARKETPLACE_E2E_IDS.taxonomyCategoryId,
+   101        slug: 'e2e-technology',
+   102        name: 'E2E Technology',
+   103        enabled: true,
+   104      },
+
+--- SEED SECTION 2: LINES 136-481 ---
+   136      create: {
+   137        name: 'E2E Website Registration Actor',
+   138        email: 'website.actor.e2e@backlyst.test',
+   139        password: passwordHash,
+   140        role: UserRole.USER,
+   141        isVerified: true,
+   142        isDeleted: false,
+   143        status: 'ACTIVE',
+   144      },
+   145      update: {
+   146        name: 'E2E Website Registration Actor',
+   147        password: passwordHash,
+   148        role: UserRole.USER,
+   149        isVerified: true,
+   150        isDeleted: false,
+   151        status: 'ACTIVE',
+   152      },
+   153    });
+   154  
+   155    // Deterministic DNS configuration and unverified website for TC-WF-011.
+   156    await prisma.websiteVerificationConfig.upsert({
+   157      where: {
+   158        id: 'WEBSITE_VERIFICATION_CONFIG',
+   159      },
+   160      create: {
+   161        id: 'WEBSITE_VERIFICATION_CONFIG',
+   162        metaName: 'backlyst-verification',
+   163        verificationToken: 'e2e-dns-verification-token',
+   164      },
+   165      update: {
+   166        metaName: 'backlyst-verification',
+   167        verificationToken: 'e2e-dns-verification-token',
+   168      },
+   169    });
+   170  
+   171    const dnsVerificationOwner = await prisma.user.upsert({
+   172      where: {
+   173        email: 'website.dns.owner.e2e@backlyst.test',
+   174      },
+   175      create: {
+   176        name: 'E2E DNS Verification Owner',
+   177        email: 'website.dns.owner.e2e@backlyst.test',
+   178        password: passwordHash,
+   179        role: UserRole.USER,
+   180        isVerified: true,
+   181        isDeleted: false,
+   182        status: 'ACTIVE',
+   183      },
+   184      update: {
+   185        name: 'E2E DNS Verification Owner',
+   186        password: passwordHash,
+   187        role: UserRole.USER,
+   188        isVerified: true,
+   189        isDeleted: false,
+   190        status: 'ACTIVE',
+   191      },
+   192    });
+   193  
+   194    await prisma.websiteVerification.deleteMany({
+   195      where: {
+   196        websiteId: MARKETPLACE_E2E_IDS.unverifiedWebsiteId,
+   197      },
+   198    });
+   199  
+   200    await prisma.websiteMatchingProfile.deleteMany({
+   201      where: {
+   202        websiteId: MARKETPLACE_E2E_IDS.unverifiedWebsiteId,
+   203      },
+   204    });
+   205  
+   206    const dnsVerificationWebsite = await prisma.website.upsert({
+   207      where: {
+   208        id: MARKETPLACE_E2E_IDS.unverifiedWebsiteId,
+   209      },
+   210      create: {
+   211        id: MARKETPLACE_E2E_IDS.unverifiedWebsiteId,
+   212        authorId: dnsVerificationOwner.id,
+   213        name: 'E2E DNS Verification Website',
+   214        websiteUrl: 'https://dns-owner-e2e.test',
+   215        rootDomain: 'dns-owner-e2e.test',
+   216        industry: 'TECH',
+   217        country: 'US',
+   218        verificationStatus: WebsiteVerificationStatus.PENDING,
+   219        verifiedAt: null,
+   220        verifiedMethod: null,
+   221        latestVerificationId: null,
+   222        isDeleted: false,
+   223      },
+   224      update: {
+   225        authorId: dnsVerificationOwner.id,
+   226        name: 'E2E DNS Verification Website',
+   227        websiteUrl: 'https://dns-owner-e2e.test',
+   228        rootDomain: 'dns-owner-e2e.test',
+   229        industry: 'TECH',
+   230        country: 'US',
+   231        verificationStatus: WebsiteVerificationStatus.PENDING,
+   232        verifiedAt: null,
+   233        verifiedMethod: null,
+   234        latestVerificationId: null,
+   235        isDeleted: false,
+   236      },
+   237    });
+   238  
+   239    // Deterministic meta-tag verification owner and website for TC-WF-012.
+   240    const metaTagVerificationOwner = await prisma.user.upsert({
+   241      where: {
+   242        email: 'website.meta.owner.e2e@backlyst.test',
+   243      },
+   244      create: {
+   245        name: 'E2E Meta Tag Verification Owner',
+   246        email: 'website.meta.owner.e2e@backlyst.test',
+   247        password: passwordHash,
+   248        role: UserRole.USER,
+   249        isVerified: true,
+   250        isDeleted: false,
+   251        status: 'ACTIVE',
+   252      },
+   253      update: {
+   254        name: 'E2E Meta Tag Verification Owner',
+   255        password: passwordHash,
+   256        role: UserRole.USER,
+   257        isVerified: true,
+   258        isDeleted: false,
+   259        status: 'ACTIVE',
+   260      },
+   261    });
+   262  
+   263    await prisma.websiteVerification.deleteMany({
+   264      where: {
+   265        websiteId: MARKETPLACE_E2E_IDS.metaTagWebsiteId,
+   266      },
+   267    });
+   268  
+   269    await prisma.websiteMatchingProfile.deleteMany({
+   270      where: {
+   271        websiteId: MARKETPLACE_E2E_IDS.metaTagWebsiteId,
+   272      },
+   273    });
+   274  
+   275    const metaTagVerificationWebsite = await prisma.website.upsert({
+   276      where: {
+   277        id: MARKETPLACE_E2E_IDS.metaTagWebsiteId,
+   278      },
+   279      create: {
+   280        id: MARKETPLACE_E2E_IDS.metaTagWebsiteId,
+   281        authorId: metaTagVerificationOwner.id,
+   282        name: 'E2E Meta Tag Verification Website',
+   283        websiteUrl: 'https://meta-owner-e2e.test',
+   284        rootDomain: 'meta-owner-e2e.test',
+   285        industry: 'TECH',
+   286        country: 'US',
+   287        verificationStatus: WebsiteVerificationStatus.PENDING,
+   288        verifiedAt: null,
+   289        verifiedMethod: null,
+   290        latestVerificationId: null,
+   291        isDeleted: false,
+   292      },
+   293      update: {
+   294        authorId: metaTagVerificationOwner.id,
+   295        name: 'E2E Meta Tag Verification Website',
+   296        websiteUrl: 'https://meta-owner-e2e.test',
+   297        rootDomain: 'meta-owner-e2e.test',
+   298        industry: 'TECH',
+   299        country: 'US',
+   300        verificationStatus: WebsiteVerificationStatus.PENDING,
+   301        verifiedAt: null,
+   302        verifiedMethod: null,
+   303        latestVerificationId: null,
+   304        isDeleted: false,
+   305      },
+   306    });
+   307  
+   308    // 1. Seed Requester User & Credit Wallet
+   309    const requester = await prisma.user.upsert({
+   310      where: { email: 'requester.e2e@backlyst.test' },
+   311      create: {
+   312        name: 'E2E Test Requester',
+   313        email: 'requester.e2e@backlyst.test',
+   314        password: passwordHash,
+   315        role: UserRole.USER,
+   316        isVerified: true,
+   317        status: 'ACTIVE',
+   318      },
+   319      update: { password: passwordHash, status: 'ACTIVE' },
+   320    });
+   321  
+   322    await prisma.userCreditWallet.upsert({
+   323      where: { userId: requester.id },
+   324      create: {
+   325        userId: requester.id,
+   326        earnedTaskCredits: 10,
+   327        purchasedTaskCredits: 50,
+   328        subscriptionTaskCredits: 100,
+   329        referralTaskCredits: 0,
+   330        visibilityCredits: 200,
+   331      },
+   332      update: {
+   333        purchasedTaskCredits: 50,
+   334        subscriptionTaskCredits: 100,
+   335      },
+   336    });
+   337  
+   338    // 2. Seed Requester Website
+   339    const requesterWebsite = await prisma.website.upsert({
+   340      where: { id: MARKETPLACE_E2E_IDS.requesterWebsiteId },
+   341      create: {
+   342        id: MARKETPLACE_E2E_IDS.requesterWebsiteId,
+   343        authorId: requester.id,
+   344        name: 'E2E Requester Website',
+   345        websiteUrl: 'https://requester-brand-e2e.test',
+   346        rootDomain: 'requester-brand-e2e.test',
+   347        industry: 'MARKETING',
+   348        country: 'US',
+   349        verificationStatus: WebsiteVerificationStatus.VERIFIED,
+   350        verifiedMethod: WebsiteVerificationType.DNS_TXT_RECORD,
+   351      },
+   352      update: {},
+   353    });
+   354  
+   355    await ensureWebsiteVisibility(requesterWebsite.id, 100);
+   356  
+   357    await prisma.websiteMatchingProfile.upsert({
+   358      where: { websiteId: requesterWebsite.id },
+   359      create: {
+   360        websiteId: requesterWebsite.id,
+   361        userId: requester.id,
+   362        visibilityScore: 80,
+   363        opportunityScore: 80,
+   364        reputationScore: 85,
+   365        marketplaceStatus: WebsiteMarketplaceStatus.ACTIVE,
+   366      },
+   367      update: {},
+   368    });
+   369  
+   370    // 3. Seed Active Provider User & Website Profile
+   371    const providerActive = await prisma.user.upsert({
+   372      where: { email: 'provider.active.e2e@backlyst.test' },
+   373      create: {
+   374        name: 'Active E2E Provider',
+   375        email: 'provider.active.e2e@backlyst.test',
+   376        password: passwordHash,
+   377        role: UserRole.USER,
+   378        isVerified: true,
+   379        status: 'ACTIVE',
+   380      },
+   381      update: { password: passwordHash, status: 'ACTIVE' },
+   382    });
+   383  
+   384    const providerActiveWebsite = await prisma.website.upsert({
+   385      where: { id: MARKETPLACE_E2E_IDS.activeProviderWebsiteId },
+   386      create: {
+   387        id: MARKETPLACE_E2E_IDS.activeProviderWebsiteId,
+   388        authorId: providerActive.id,
+   389        name: 'E2E Active Provider Website',
+   390        websiteUrl: 'https://active-publisher-e2e.test',
+   391        rootDomain: 'active-publisher-e2e.test',
+   392        industry: 'TECH',
+   393        country: 'US',
+   394        verificationStatus: WebsiteVerificationStatus.VERIFIED,
+   395        verifiedMethod: WebsiteVerificationType.DNS_TXT_RECORD,
+   396      },
+   397      update: {},
+   398    });
+   399  
+   400    await ensureWebsiteVisibility(providerActiveWebsite.id);
+   401  
+   402    await prisma.websiteMatchingProfile.upsert({
+   403      where: { websiteId: providerActiveWebsite.id },
+   404      create: {
+   405        websiteId: providerActiveWebsite.id,
+   406        userId: providerActive.id,
+   407        visibilityScore: 90,
+   408        opportunityScore: 85,
+   409        reputationScore: 90,
+   410        qualityScore: 92,
+   411        marketplaceStatus: WebsiteMarketplaceStatus.ACTIVE,
+   412      },
+   413      update: {
+   414        marketplaceStatus: WebsiteMarketplaceStatus.ACTIVE,
+   415        visibilityScore: 90,
+   416      },
+   417    });
+   418  
+   419    // 4. Seed Restricted Provider User & Website Profile (Edge Case / Algorithmic Suppression)
+   420    const providerRestricted = await prisma.user.upsert({
+   421      where: { email: 'provider.restricted.e2e@backlyst.test' },
+   422      create: {
+   423        name: 'Restricted E2E Provider',
+   424        email: 'provider.restricted.e2e@backlyst.test',
+   425        password: passwordHash,
+   426        role: UserRole.USER,
+   427        isVerified: true,
+   428        status: 'ACTIVE',
+   429      },
+   430      update: { password: passwordHash, status: 'ACTIVE' },
+   431    });
+   432  
+   433    const providerRestrictedWebsite = await prisma.website.upsert({
+   434      where: { id: MARKETPLACE_E2E_IDS.restrictedProviderWebsiteId },
+   435      create: {
+   436        id: MARKETPLACE_E2E_IDS.restrictedProviderWebsiteId,
+   437        authorId: providerRestricted.id,
+   438        name: 'E2E Restricted Provider Website',
+   439        websiteUrl: 'https://restricted-publisher-e2e.test',
+   440        rootDomain: 'restricted-publisher-e2e.test',
+   441        industry: 'TECH',
+   442        country: 'US',
+   443        verificationStatus: WebsiteVerificationStatus.VERIFIED,
+   444        verifiedMethod: WebsiteVerificationType.DNS_TXT_RECORD,
+   445      },
+   446      update: {},
+   447    });
+   448  
+   449    await ensureWebsiteVisibility(providerRestrictedWebsite.id);
+   450  
+   451    await prisma.websiteMatchingProfile.upsert({
+   452      where: { websiteId: providerRestrictedWebsite.id },
+   453      create: {
+   454        websiteId: providerRestrictedWebsite.id,
+   455        userId: providerRestricted.id,
+   456        visibilityScore: 30,
+   457        opportunityScore: 20,
+   458        reputationScore: 40,
+   459        qualityScore: 35,
+   460        marketplaceStatus: WebsiteMarketplaceStatus.RESTRICTED,
+   461        isSuppressed: true,
+   462      },
+   463      update: {
+   464        marketplaceStatus: WebsiteMarketplaceStatus.RESTRICTED,
+   465        isSuppressed: true,
+   466      },
+   467    });
+   468  
+   469    return {
+   470      requester,
+   471      requesterWebsite,
+   472      providerActive,
+   473      providerActiveWebsite,
+   474      providerRestricted,
+   475      providerRestrictedWebsite,
+   476      dnsVerificationOwner,
+   477      dnsVerificationWebsite,
+   478      metaTagVerificationOwner,
+   479      metaTagVerificationWebsite,
+   480    };
+   481  }
+
+=== SPEC TC-WF-011 AND TC-WF-012 WINDOWS ===
+MARKER=TC-WF-011
+MATCH_LINES=2512,2535,2541
+MARKER=TC-WF-012
+MATCH_LINES=2908,2936,2942
+MARKER=TC_WF_012_
+MATCH_LINES=3052,3115,3151,3330,3366
+
+--- SPEC SECTION 1: LINES 2487-2610 ---
+  2487              Authorization: `Bearer ${ownerToken}`,
+  2488            },
+  2489          },
+  2490        );
+  2491  
+  2492        expect(repeatedDeleteResponse.status()).toBe(404);
+  2493        expect(await readAuthoritativeState()).toEqual(deletedState);
+  2494  
+  2495        console.log('TC_WF_010_OWNER_DELETE=PASS');
+  2496        console.log('TC_WF_010_SOFT_DELETE_STATE=PASS');
+  2497        console.log('TC_WF_010_HIDDEN_FROM_READS=PASS');
+  2498        console.log('TC_WF_010_OWNERSHIP_MATRIX=PASS');
+  2499        console.log('TC_WF_010_NO_UNEXPECTED_CASCADE=PASS');
+  2500      } finally {
+  2501        await prisma.website.update({
+  2502          where: {
+  2503            id: websiteId,
+  2504          },
+  2505          data: {
+  2506            isDeleted: initialState.isDeleted,
+  2507          },
+  2508        });
+  2509      }
+  2510    });
+  2511  
+  2512    test('16. TC-WF-011 Request DNS Verification', async ({ request }) => {
+  2513      const websiteId = MARKETPLACE_E2E_IDS.unverifiedWebsiteId;
+  2514      const ownerEmail = 'website.dns.owner.e2e@backlyst.test';
+  2515      const wrongOwnerEmail = 'provider.active.e2e@backlyst.test';
+  2516      const expectedDnsRecord =
+  2517        'backlyst-verification=e2e-dns-verification-token';
+  2518      const unknownWebsiteId = '99999999-9999-4999-8999-999999999999';
+  2519  
+  2520      const owner = await prisma.user.findUniqueOrThrow({
+  2521        where: {
+  2522          email: ownerEmail,
+  2523        },
+  2524        select: {
+  2525          id: true,
+  2526          email: true,
+  2527          status: true,
+  2528          isVerified: true,
+  2529          isDeleted: true,
+  2530        },
+  2531      });
+  2532  
+  2533      const ownerToken = await loginOrFail(
+  2534        request,
+  2535        'TC-WF-011 DNS verification owner',
+  2536        ownerEmail,
+  2537      );
+  2538  
+  2539      const wrongOwnerToken = await loginOrFail(
+  2540        request,
+  2541        'TC-WF-011 wrong owner',
+  2542        wrongOwnerEmail,
+  2543      );
+  2544  
+  2545      const restoreDnsFixture = async () => {
+  2546        await prisma.websiteMatchingProfile.deleteMany({
+  2547          where: {
+  2548            websiteId,
+  2549          },
+  2550        });
+  2551  
+  2552        await prisma.websiteVerification.deleteMany({
+  2553          where: {
+  2554            websiteId,
+  2555          },
+  2556        });
+  2557  
+  2558        await prisma.website.update({
+  2559          where: {
+  2560            id: websiteId,
+  2561          },
+  2562          data: {
+  2563            verificationStatus: 'PENDING',
+  2564            verifiedAt: null,
+  2565            verifiedMethod: null,
+  2566            latestVerificationId: null,
+  2567            isDeleted: false,
+  2568          },
+  2569        });
+  2570      };
+  2571  
+  2572      await restoreDnsFixture();
+  2573  
+  2574      const websitesBefore = await prisma.website.count();
+  2575      const verificationsBefore = await prisma.websiteVerification.count();
+  2576  
+  2577      try {
+  2578        expect(owner).toMatchObject({
+  2579          email: ownerEmail,
+  2580          status: 'ACTIVE',
+  2581          isVerified: true,
+  2582          isDeleted: false,
+  2583        });
+  2584  
+  2585        const initialWebsite = await prisma.website.findUniqueOrThrow({
+  2586          where: {
+  2587            id: websiteId,
+  2588          },
+  2589          include: {
+  2590            matchingProfile: true,
+  2591            marketplaceCategories: true,
+  2592            marketplaceTags: true,
+  2593            creditWallet: true,
+  2594          },
+  2595        });
+  2596  
+  2597        expect(initialWebsite).toMatchObject({
+  2598          id: websiteId,
+  2599          authorId: owner.id,
+  2600          websiteUrl: 'https://dns-owner-e2e.test',
+  2601          rootDomain: 'dns-owner-e2e.test',
+  2602          verificationStatus: 'PENDING',
+  2603          verifiedAt: null,
+  2604          verifiedMethod: null,
+  2605          latestVerificationId: null,
+  2606          isDeleted: false,
+  2607          matchingProfile: null,
+  2608          marketplaceCategories: [],
+  2609          marketplaceTags: [],
+  2610          creditWallet: null,
+
+--- SPEC SECTION 2: LINES 2883-3011 ---
+  2883          duplicateResponse.status(),
+  2884          `Duplicate DNS request returned HTTP ${duplicateResponse.status()}: ${duplicateBody.slice(0, 500)}`,
+  2885        ).toBe(400);
+  2886  
+  2887        expect(duplicateBody).toContain('Website already verified');
+  2888  
+  2889        expect(
+  2890          await prisma.websiteVerification.count({
+  2891            where: {
+  2892              websiteId,
+  2893            },
+  2894          }),
+  2895        ).toBe(1);
+  2896  
+  2897        expect(await prisma.website.count()).toBe(websitesBefore);
+  2898        expect(await prisma.websiteVerification.count()).toBe(
+  2899          verificationsBefore + 1,
+  2900        );
+  2901  
+  2902        console.log('TC_WF_011_NO_UNEXPECTED_SIDE_EFFECTS=PASS');
+  2903      } finally {
+  2904        await restoreDnsFixture();
+  2905      }
+  2906    });
+  2907  
+  2908    test('17. TC-WF-012 Request Meta-Tag Verification', async ({ request }) => {
+  2909      const websiteId = MARKETPLACE_E2E_IDS.metaTagWebsiteId;
+  2910      const ownerEmail = 'website.meta.owner.e2e@backlyst.test';
+  2911      const wrongOwnerEmail = 'provider.active.e2e@backlyst.test';
+  2912      const expectedWebsiteUrl = 'https://meta-owner-e2e.test';
+  2913      const expectedMetaName = 'backlyst-verification';
+  2914      const expectedToken = 'e2e-dns-verification-token';
+  2915      const expectedMetaTag =
+  2916        '<meta name="backlyst-verification" content="e2e-dns-verification-token" />';
+  2917      const expectedDnsRecord =
+  2918        'backlyst-verification=e2e-dns-verification-token';
+  2919      const unknownWebsiteId = '77777777-7777-4777-8777-777777777777';
+  2920  
+  2921      const owner = await prisma.user.findUniqueOrThrow({
+  2922        where: {
+  2923          email: ownerEmail,
+  2924        },
+  2925        select: {
+  2926          id: true,
+  2927          email: true,
+  2928          status: true,
+  2929          isVerified: true,
+  2930          isDeleted: true,
+  2931        },
+  2932      });
+  2933  
+  2934      const ownerToken = await loginOrFail(
+  2935        request,
+  2936        'TC-WF-012 meta-tag verification owner',
+  2937        ownerEmail,
+  2938      );
+  2939  
+  2940      const wrongOwnerToken = await loginOrFail(
+  2941        request,
+  2942        'TC-WF-012 wrong owner',
+  2943        wrongOwnerEmail,
+  2944      );
+  2945  
+  2946      const restoreMetaTagFixture = async () => {
+  2947        await prisma.websiteMatchingProfile.deleteMany({
+  2948          where: {
+  2949            websiteId,
+  2950          },
+  2951        });
+  2952  
+  2953        await prisma.websiteVerification.deleteMany({
+  2954          where: {
+  2955            websiteId,
+  2956          },
+  2957        });
+  2958  
+  2959        await prisma.website.update({
+  2960          where: {
+  2961            id: websiteId,
+  2962          },
+  2963          data: {
+  2964            verificationStatus: 'PENDING',
+  2965            verifiedAt: null,
+  2966            verifiedMethod: null,
+  2967            latestVerificationId: null,
+  2968            isDeleted: false,
+  2969          },
+  2970        });
+  2971      };
+  2972  
+  2973      await restoreMetaTagFixture();
+  2974  
+  2975      const websitesBefore = await prisma.website.count();
+  2976      const verificationsBefore = await prisma.websiteVerification.count();
+  2977      const matchingProfilesBefore = await prisma.websiteMatchingProfile.count();
+  2978  
+  2979      try {
+  2980        expect(owner).toMatchObject({
+  2981          email: ownerEmail,
+  2982          status: 'ACTIVE',
+  2983          isVerified: true,
+  2984          isDeleted: false,
+  2985        });
+  2986  
+  2987        const initialWebsite = await prisma.website.findUniqueOrThrow({
+  2988          where: {
+  2989            id: websiteId,
+  2990          },
+  2991          include: {
+  2992            matchingProfile: true,
+  2993            marketplaceCategories: true,
+  2994            marketplaceTags: true,
+  2995            creditWallet: true,
+  2996          },
+  2997        });
+  2998  
+  2999        expect(initialWebsite).toMatchObject({
+  3000          id: websiteId,
+  3001          authorId: owner.id,
+  3002          websiteUrl: expectedWebsiteUrl,
+  3003          rootDomain: 'meta-owner-e2e.test',
+  3004          verificationStatus: 'PENDING',
+  3005          verifiedAt: null,
+  3006          verifiedMethod: null,
+  3007          latestVerificationId: null,
+  3008          isDeleted: false,
+  3009          matchingProfile: null,
+  3010          marketplaceCategories: [],
+  3011          marketplaceTags: [],
+
+--- SPEC SECTION 3: LINES 3027-3371 ---
+  3027  
+  3028        expect(
+  3029          metaTagsResponse.status(),
+  3030          `Meta-tag configuration request produced HTTP ${metaTagsResponse.status()}: ${metaTagsRawBody.slice(0, 1000)}`,
+  3031        ).toBe(200);
+  3032  
+  3033        let metaTagsBody: any;
+  3034  
+  3035        try {
+  3036          metaTagsBody = JSON.parse(metaTagsRawBody);
+  3037        } catch {
+  3038          throw new Error(
+  3039            `Meta-tag configuration produced non-JSON content: ${metaTagsRawBody.slice(0, 1000)}`,
+  3040          );
+  3041        }
+  3042  
+  3043        expect(metaTagsBody).toMatchObject({
+  3044          success: true,
+  3045          message: 'Meta tags fetched successfully',
+  3046          data: {
+  3047            metaTag: expectedMetaTag,
+  3048            dnsTxt: expectedDnsRecord,
+  3049          },
+  3050        });
+  3051  
+  3052        console.log('TC_WF_012_META_TAG_CONFIG=PASS');
+  3053  
+  3054        const unauthenticatedResponse = await request.post(
+  3055          `/website-verification/meta-tag/request/${websiteId}`,
+  3056        );
+  3057  
+  3058        expect(unauthenticatedResponse.status()).toBe(401);
+  3059  
+  3060        expect(
+  3061          await prisma.websiteVerification.count({
+  3062            where: {
+  3063              websiteId,
+  3064            },
+  3065          }),
+  3066        ).toBe(0);
+  3067  
+  3068        const wrongOwnerResponse = await request.post(
+  3069          `/website-verification/meta-tag/request/${websiteId}`,
+  3070          {
+  3071            headers: {
+  3072              Authorization: `Bearer ${wrongOwnerToken}`,
+  3073            },
+  3074          },
+  3075        );
+  3076  
+  3077        const wrongOwnerBody = await wrongOwnerResponse.text();
+  3078  
+  3079        expect(
+  3080          wrongOwnerResponse.status(),
+  3081          `Wrong-owner meta-tag request produced HTTP ${wrongOwnerResponse.status()}: ${wrongOwnerBody.slice(0, 500)}`,
+  3082        ).toBe(403);
+  3083  
+  3084        expect(wrongOwnerBody).toContain(
+  3085          'You do not have permission to verify this website',
+  3086        );
+  3087  
+  3088        expect(
+  3089          await prisma.websiteVerification.count({
+  3090            where: {
+  3091              websiteId,
+  3092            },
+  3093          }),
+  3094        ).toBe(0);
+  3095  
+  3096        const unknownWebsiteResponse = await request.post(
+  3097          `/website-verification/meta-tag/request/${unknownWebsiteId}`,
+  3098          {
+  3099            headers: {
+  3100              Authorization: `Bearer ${ownerToken}`,
+  3101            },
+  3102          },
+  3103        );
+  3104  
+  3105        expect(unknownWebsiteResponse.status()).toBe(404);
+  3106  
+  3107        expect(
+  3108          await prisma.websiteVerification.count({
+  3109            where: {
+  3110              websiteId,
+  3111            },
+  3112          }),
+  3113        ).toBe(0);
+  3114  
+  3115        console.log('TC_WF_012_OWNERSHIP_MATRIX=PASS');
+  3116  
+  3117        const verificationResponse = await request.post(
+  3118          `/website-verification/meta-tag/request/${websiteId}`,
+  3119          {
+  3120            headers: {
+  3121              Authorization: `Bearer ${ownerToken}`,
+  3122            },
+  3123          },
+  3124        );
+  3125  
+  3126        const verificationRawBody = await verificationResponse.text();
+  3127  
+  3128        expect(
+  3129          verificationResponse.status(),
+  3130          `Owner meta-tag verification produced HTTP ${verificationResponse.status()}: ${verificationRawBody.slice(0, 1000)}`,
+  3131        ).toBe(201);
+  3132  
+  3133        let verificationBody: any;
+  3134  
+  3135        try {
+  3136          verificationBody = JSON.parse(verificationRawBody);
+  3137        } catch {
+  3138          throw new Error(
+  3139            `Meta-tag verification produced non-JSON content: ${verificationRawBody.slice(0, 1000)}`,
+  3140          );
+  3141        }
+  3142  
+  3143        expect(verificationBody).toMatchObject({
+  3144          success: true,
+  3145          message: 'Website verified successfully',
+  3146          data: {
+  3147            success: true,
+  3148          },
+  3149        });
+  3150  
+  3151        console.log('TC_WF_012_META_TAG_REQUEST=PASS');
+  3152  
+  3153        const persistedVerification =
+  3154          await prisma.websiteVerification.findFirstOrThrow({
+  3155            where: {
+  3156              websiteId,
+  3157              requestedByUserId: owner.id,
+  3158              type: 'HTML_META_TAG',
+  3159            },
+  3160            orderBy: {
+  3161              createdAt: 'desc',
+  3162            },
+  3163          });
+  3164  
+  3165        expect(persistedVerification).toMatchObject({
+  3166          websiteId,
+  3167          requestedByUserId: owner.id,
+  3168          type: 'HTML_META_TAG',
+  3169          verifiedBy: 'AUTOMATIC',
+  3170          status: 'VERIFIED',
+  3171          verifiedDomain: expectedWebsiteUrl,
+  3172          errorMessage: null,
+  3173          rejectReason: null,
+  3174        });
+  3175  
+  3176        expect(persistedVerification.verifiedAt).toBeInstanceOf(Date);
+  3177  
+  3178        const responseData =
+  3179          typeof persistedVerification.responseData === 'string'
+  3180            ? JSON.parse(persistedVerification.responseData)
+  3181            : persistedVerification.responseData;
+  3182  
+  3183        expect(responseData).toMatchObject({
+  3184          metaName: expectedMetaName,
+  3185          expectedToken,
+  3186          verifiedDomain: expectedWebsiteUrl,
+  3187          isValid: true,
+  3188        });
+  3189  
+  3190        expect(typeof responseData?.checkedAt).toBe('string');
+  3191        expect(Number.isNaN(Date.parse(responseData.checkedAt))).toBe(false);
+  3192  
+  3193        const verifiedWebsite = await prisma.website.findUniqueOrThrow({
+  3194          where: {
+  3195            id: websiteId,
+  3196          },
+  3197          include: {
+  3198            matchingProfile: true,
+  3199            marketplaceCategories: true,
+  3200            marketplaceTags: true,
+  3201            creditWallet: true,
+  3202          },
+  3203        });
+  3204  
+  3205        expect(verifiedWebsite).toMatchObject({
+  3206          id: websiteId,
+  3207          authorId: owner.id,
+  3208          websiteUrl: initialWebsite.websiteUrl,
+  3209          rootDomain: initialWebsite.rootDomain,
+  3210          verificationStatus: 'VERIFIED',
+  3211          verifiedMethod: 'HTML_META_TAG',
+  3212          latestVerificationId: persistedVerification.id,
+  3213          isDeleted: false,
+  3214          matchingProfile: {
+  3215            websiteId,
+  3216            userId: owner.id,
+  3217            visibilityScore: 50,
+  3218            opportunityScore: 50,
+  3219            reputationScore: 50,
+  3220            internalPriorityScore: 50,
+  3221            reliabilityScore: 50,
+  3222            riskScore: 0,
+  3223            diversityScore: 50,
+  3224            firstSuccessBoostActive: true,
+  3225          },
+  3226          marketplaceCategories: [],
+  3227          marketplaceTags: [],
+  3228          creditWallet: null,
+  3229        });
+  3230  
+  3231        expect(verifiedWebsite.verifiedAt).toBeInstanceOf(Date);
+  3232  
+  3233        const myRequestsResponse = await request.get(
+  3234          '/website-verification/my-requests?type=HTML_META_TAG&status=VERIFIED&page=1&limit=10',
+  3235          {
+  3236            headers: {
+  3237              Authorization: `Bearer ${ownerToken}`,
+  3238            },
+  3239          },
+  3240        );
+  3241  
+  3242        const myRequestsRawBody = await myRequestsResponse.text();
+  3243  
+  3244        expect(
+  3245          myRequestsResponse.status(),
+  3246          `Meta-tag request listing produced HTTP ${myRequestsResponse.status()}: ${myRequestsRawBody.slice(0, 1000)}`,
+  3247        ).toBe(200);
+  3248  
+  3249        let myRequestsBody: any;
+  3250  
+  3251        try {
+  3252          myRequestsBody = JSON.parse(myRequestsRawBody);
+  3253        } catch {
+  3254          throw new Error(
+  3255            `Meta-tag request listing produced non-JSON content: ${myRequestsRawBody.slice(0, 1000)}`,
+  3256          );
+  3257        }
+  3258  
+  3259        const myRequestItems = myRequestsBody?.data?.data;
+  3260  
+  3261        expect(Array.isArray(myRequestItems)).toBe(true);
+  3262  
+  3263        const listedVerification = myRequestItems.find(
+  3264          (item: any) => item.id === persistedVerification.id,
+  3265        );
+  3266  
+  3267        expect(listedVerification).toMatchObject({
+  3268          id: persistedVerification.id,
+  3269          type: 'HTML_META_TAG',
+  3270          status: 'VERIFIED',
+  3271          website: {
+  3272            id: websiteId,
+  3273            websiteUrl: expectedWebsiteUrl,
+  3274            verificationStatus: 'VERIFIED',
+  3275          },
+  3276        });
+  3277  
+  3278        const detailResponse = await request.get(
+  3279          `/website-verification/details/${persistedVerification.id}`,
+  3280          {
+  3281            headers: {
+  3282              Authorization: `Bearer ${ownerToken}`,
+  3283            },
+  3284          },
+  3285        );
+  3286  
+  3287        const detailRawBody = await detailResponse.text();
+  3288  
+  3289        expect(
+  3290          detailResponse.status(),
+  3291          `Meta-tag detail request produced HTTP ${detailResponse.status()}: ${detailRawBody.slice(0, 1000)}`,
+  3292        ).toBe(200);
+  3293  
+  3294        let detailBody: any;
+  3295  
+  3296        try {
+  3297          detailBody = JSON.parse(detailRawBody);
+  3298        } catch {
+  3299          throw new Error(
+  3300            `Meta-tag detail request produced non-JSON content: ${detailRawBody.slice(0, 1000)}`,
+  3301          );
+  3302        }
+  3303  
+  3304        const detail = detailBody?.data ?? detailBody;
+  3305  
+  3306        expect(detail).toMatchObject({
+  3307          id: persistedVerification.id,
+  3308          websiteId,
+  3309          type: 'HTML_META_TAG',
+  3310          status: 'VERIFIED',
+  3311          website: {
+  3312            id: websiteId,
+  3313            websiteUrl: expectedWebsiteUrl,
+  3314            verificationStatus: 'VERIFIED',
+  3315            verifiedMethod: 'HTML_META_TAG',
+  3316          },
+  3317        });
+  3318  
+  3319        const wrongOwnerDetailResponse = await request.get(
+  3320          `/website-verification/details/${persistedVerification.id}`,
+  3321          {
+  3322            headers: {
+  3323              Authorization: `Bearer ${wrongOwnerToken}`,
+  3324            },
+  3325          },
+  3326        );
+  3327  
+  3328        expect(wrongOwnerDetailResponse.status()).toBe(404);
+  3329  
+  3330        console.log('TC_WF_012_READ_BACK=PASS');
+  3331  
+  3332        const duplicateResponse = await request.post(
+  3333          `/website-verification/meta-tag/request/${websiteId}`,
+  3334          {
+  3335            headers: {
+  3336              Authorization: `Bearer ${ownerToken}`,
+  3337            },
+  3338          },
+  3339        );
+  3340  
+  3341        const duplicateBody = await duplicateResponse.text();
+  3342  
+  3343        expect(
+  3344          duplicateResponse.status(),
+  3345          `Duplicate meta-tag request produced HTTP ${duplicateResponse.status()}: ${duplicateBody.slice(0, 500)}`,
+  3346        ).toBe(400);
+  3347  
+  3348        expect(duplicateBody).toContain('Website already verified');
+  3349  
+  3350        expect(
+  3351          await prisma.websiteVerification.count({
+  3352            where: {
+  3353              websiteId,
+  3354            },
+  3355          }),
+  3356        ).toBe(1);
+  3357  
+  3358        expect(await prisma.website.count()).toBe(websitesBefore);
+  3359        expect(await prisma.websiteVerification.count()).toBe(
+  3360          verificationsBefore + 1,
+  3361        );
+  3362        expect(await prisma.websiteMatchingProfile.count()).toBe(
+  3363          matchingProfilesBefore + 1,
+  3364        );
+  3365  
+  3366        console.log('TC_WF_012_NO_UNEXPECTED_SIDE_EFFECTS=PASS');
+  3367      } finally {
+  3368        await restoreMetaTagFixture();
+  3369      }
+  3370    });
+  3371  });
+
+=== CURRENT WORKFLOW TEST TITLES ===
+749:  test('6. TC-WF-001 Provider Password Login & Current User Contract', async ({
+761:  test('7. TC-WF-002 Requester Password Login & Current User Contract', async ({
+772:  test('8. TC-WF-003 Administrator Password Login & Current User Contract', async ({
+783:  test('9. TC-WF-004 Logout Authenticated Actor', async ({ request }) => {
+916:  test('10. TC-WF-005 Admin Creates Fixed User', async ({ request }) => {
+1114:  test('11. TC-WF-006 Public Registration Conflict Verification', async ({
+1248:  test('12. TC-WF-007 Google Authentication Fixed-User Policy (Local Contract)', async ({
+1604:  test('13. TC-WF-008 Register Provider/Requester Website', async ({
+1953:  test('14. TC-WF-009 Update Owned Website', async ({ request }) => {
+2259:  test('15. TC-WF-010 Delete Owned Website', async ({ request }) => {
+2512:  test('16. TC-WF-011 Request DNS Verification', async ({ request }) => {
+2908:  test('17. TC-WF-012 Request Meta-Tag Verification', async ({ request }) => {
+
+=== RUNNER AWS AND E2E ENVIRONMENT ===
+1-import { spawnSync } from 'node:child_process';
+2-
+3:const E2E_DATABASE_NAME = 'backlyst_marketplace_e2e';
+4-const ALLOWED_DATABASE_HOSTS = new Set(['localhost', '127.0.0.1', '::1']);
+5-
+6-export function resolveMarketplaceE2EEnvironment(
+7-  sourceDatabaseUrl: string | undefined = process.env.DATABASE_URL,
+8-): NodeJS.ProcessEnv {
+9-  if (!sourceDatabaseUrl) {
+10-    throw new Error(
+--
+30-
+31-  if (!ALLOWED_DATABASE_HOSTS.has(databaseUrl.hostname)) {
+32-    throw new Error(
+33-      `Marketplace E2E startup refused: database host "${databaseUrl.hostname}" is not an approved local host.`,
+34-    );
+35-  }
+36-
+37:  databaseUrl.pathname = `/${E2E_DATABASE_NAME}`;
+38-  databaseUrl.searchParams.set('schema', 'public');
+39-
+40-  return {
+41-    ...process.env,
+42:    NODE_ENV: 'test',
+43:    ALLOW_E2E_DATABASE_RESET: 'true',
+44:    ALLOW_E2E_DNS_RESOLUTION: 'true',
+45:    E2E_DNS_LOOKUP_NAME: 'backlyst-verification.dns-owner-e2e.test',
+46:    E2E_DNS_TXT_RECORD: 'backlyst-verification=e2e-dns-verification-token',
+47:    ALLOW_E2E_META_TAG_FETCH: 'true',
+48:    E2E_META_TAG_URL: 'https://meta-owner-e2e.test',
+49:    E2E_META_TAG_HTML:
+50-      '<html><head><meta name="backlyst-verification" content="e2e-dns-verification-token" /></head><body></body></html>',
+51-    DATABASE_URL: databaseUrl.toString(),
+52-    BACKEND_URL:
+53:      process.env.MARKETPLACE_E2E_BACKEND_URL ?? 'http://localhost:5001',
+54-  };
+55-}
+56-
+57-export function runMarketplaceE2E(): number {
+58-  const environment = resolveMarketplaceE2EEnvironment();
+59-  const resolvedDatabase = new URL(environment.DATABASE_URL as string);
+60-
+61-  console.log(
+62:    `MARKETPLACE_E2E_TARGET=${resolvedDatabase.hostname}:${resolvedDatabase.port || '5432'}${resolvedDatabase.pathname}?schema=${resolvedDatabase.searchParams.get('schema')}`,
+63-  );
+64:  console.log('MARKETPLACE_E2E_RUN=STARTED');
+65-
+66-  const playwrightExecutable = require.resolve('@playwright/test/cli');
+67-  const nodeExecutable = process.execPath;
+68-
+69-  const result = spawnSync(
+70-    nodeExecutable,
+71-    [
+--
+85-  if (result.error) {
+86-    throw result.error;
+87-  }
+88-
+89-  const exitCode = result.status ?? 1;
+90-
+91-  if (exitCode === 0) {
+92:    console.log('MARKETPLACE_E2E_RUN=PASS');
+93-  } else {
+94:    console.error(`MARKETPLACE_E2E_RUN=FAILED exitCode=${exitCode}`);
+95-  }
+96-
+97-  return exitCode;
+98-}
+99-
+100-if (require.main === module) {
+101-  try {
+102-    process.exitCode = runMarketplaceE2E();
+103-  } catch (error: unknown) {
+104:    console.error('MARKETPLACE_E2E_RUN=FAILED');
+105-
+106-    console.error(error instanceof Error ? error.message : String(error));
+107-
+108-    process.exitCode = 1;
+109-  }
+110-}
+
+=== CURRENT SCREENSHOT SERVICE DIFF ===
+diff --git a/src/modules/website/website-verification/website-verification.service.ts b/src/modules/website/website-verification/website-verification.service.ts
+index b5bb49f..35765bf 100644
+--- a/src/modules/website/website-verification/website-verification.service.ts
++++ b/src/modules/website/website-verification/website-verification.service.ts
+@@ -1,5 +1,6 @@
+ import {
+   BadRequestException,
++  ForbiddenException,
+   Injectable,
+   NotFoundException,
+ } from '@nestjs/common';
+@@ -49,18 +50,38 @@ export class WebsiteVerificationService {
+       });
+ 
+       if (!website || website.isDeleted) {
+-        throw new BadRequestException('Website not found');
++        throw new NotFoundException('Website not found');
+       }
+ 
+       if (website.authorId !== userId) {
+-        throw new BadRequestException('Unauthorized');
++        throw new ForbiddenException(
++          'You do not have permission to verify this website',
++        );
+       }
+ 
+       if (website.verificationStatus === 'VERIFIED') {
+         throw new BadRequestException('Website already verified');
+       }
+ 
+-      // ⚡ DB enforces uniqueness now → no race condition possible
++      const existingRequest = await tx.websiteVerification.findFirst({
++        where: {
++          websiteId: website.id,
++          type: 'SCREENSHOT_URL',
++          status: {
++            in: ['PENDING', 'REQUESTED_FOR_MANUAL_REVIEW'],
++          },
++        },
++        select: {
++          id: true,
++        },
++      });
++
++      if (existingRequest) {
++        throw new BadRequestException(
++          'A verification request is already pending',
++        );
++      }
++
+       const verification = await tx.websiteVerification.create({
+         data: {
+           websiteId: website.id,
+@@ -222,6 +243,7 @@ export class WebsiteVerificationService {
+                 websiteUrl: true,
+                 logoKey: true,
+                 verificationStatus: true,
++                verifiedMethod: true,
+               },
+             },
+           },
+
+=== CURRENT RELEVANT FILE NUMSTAT ===
+25	3	src/modules/website/website-verification/website-verification.service.ts
+
+=== REPORT END ===

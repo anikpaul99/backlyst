@@ -1,0 +1,38 @@
+﻿Backlyst Rewards
+Visibility and badges are the main rewards.
+They are the most valuable because they directly increase:
+* How often a user is discovered
+* How many tasks they receive
+* How much they earn/use the platform
+But you can also offer a few simple extra rewards that fit your system:
+________________
+
+
+Core rewards (you already have)
+1. Visibility boosts
+   * +7 days visibility
+   * Featured placement
+   * Ranking boost
+2. Badges
+   * Verified
+   * Top Contributor
+   * Fast Responder
+   * High Approval Rate
+________________
+
+
+Optional extra rewards (easy to add)
+3. Free task credits
+   * +1 or +2 credits for milestones or quality
+(cheap for you, valuable to users)
+   4. Discounts
+   * 10–20% off task credits
+   * 10–20% off visibility credits
+   * One-time discount on subscription renewal
+   5. Priority handling
+   * Faster dispute resolution
+   * Priority support queue
+   6. Feature unlocks (optional)
+   * Advanced filters
+   * Bulk task posting
+   * Early access to new tools

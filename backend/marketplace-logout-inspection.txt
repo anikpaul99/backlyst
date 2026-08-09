@@ -1,0 +1,460 @@
+=== LOGOUT CONTROLLER CONTRACT ===
+208-    if (!secret || secret !== configuredSecret) {
+209-      throw new ForbiddenException('Invalid temporary password reset secret');
+210-    }
+211-
+212-    return this.passwordService.tempResetPassword(payload);
+213-  }
+214-
+215-  @UserGuard()
+216:  @Post('/logout')
+217-  @ApiBearerAuth('access_token')
+218-  @ApiOperation({
+219-    summary: 'Logout user',
+220-    description:
+221-      'Logs out the authenticated user by invalidating the current session.',
+222-  })
+223-  logOut(
+224-    @CurrentUser('id') userId: string,
+225-    @CurrentUser('sessionId') sessionId: string,
+226-  ) {
+227-    return this.authService.logOut(userId, sessionId);
+228-  }
+229-
+230-  @UserGuard()
+231-  @Post('/logout-all')
+232-  @ApiBearerAuth('access_token')
+233-  @ApiOperation({
+234-    summary: 'Logout from all devices',
+235-    description:
+236-      'Logs out the authenticated user from all active sessions/devices.',
+237-  })
+238-  logOutAllDevices(@CurrentUser('id') userId: string) {
+239-    return this.authService.logOutAllDevices(userId);
+240-  }
+241-
+242-  @UserGuard()
+243-  @Get('/sessions')
+244-  @ApiBearerAuth('access_token')
+
+=== LOGOUT SERVICE IMPLEMENTATION ===
+557-      otp,
+558-    });
+559-
+560-    return sendResponse(
+561-      'Verification OTP resent successfully. Check your email.',
+562-    );
+563-  }
+564-
+565:  async logOut(userId: string, sessionId: string) {
+566-    const result = await this.prisma.session.updateMany({
+567-      where: {
+568-        id: sessionId,
+569-        userId,
+570-        logoutAt: null,
+571-      },
+572-      data: {
+573-        logoutAt: new Date(),
+574-      },
+575-    });
+576-
+577-    if (result.count === 0) {
+578-      throw new NotFoundException('Session not found');
+579-    }
+580-
+581-    this.messagingGateway.disconnectSession(sessionId, 'Logged out');
+582-
+583-    return sendResponse('Logged out successfully');
+584-  }
+585-
+586-  async logOutAllDevices(userId: string) {
+587-    const activeSessions = await this.prisma.session.findMany({
+588-      where: {
+589-        userId,
+590-        logoutAt: null,
+591-      },
+592-      select: {
+593-        id: true,
+594-      },
+595-    });
+596-
+597-    if (activeSessions.length === 0) {
+598-      throw new NotFoundException('No active sessions found');
+599-    }
+600-
+601-    await this.prisma.session.updateMany({
+602-      where: {
+603-        userId,
+604-        logoutAt: null,
+605-      },
+606-      data: {
+607-        logoutAt: new Date(),
+608-      },
+609-    });
+610-
+611-    for (const session of activeSessions) {
+612-      this.messagingGateway.disconnectSession(
+613-        session.id,
+614-        'Logged out from all devices',
+615-      );
+616-    }
+617-
+618-    return sendResponse('Logged out from all devices successfully');
+619-  }
+620-
+621-  async logOutSession(userId: string, sessionId: string) {
+622-    const result = await this.prisma.session.updateMany({
+623-      where: {
+624-        id: sessionId,
+625-        userId,
+626-        logoutAt: null,
+627-      },
+628-      data: {
+629-        logoutAt: new Date(),
+630-      },
+631-    });
+632-
+633-    if (result.count === 0) {
+634-      throw new NotFoundException('Session not found');
+635-    }
+636-
+637-    this.messagingGateway.disconnectSession(sessionId, 'Logged out');
+638-
+639-    return sendResponse('Session logged out successfully');
+640-  }
+641-
+642-  async getSessions(userId: string) {
+643-    const activeSessions = await this.prisma.session.findMany({
+644-      where: {
+645-        userId,
+646-        logoutAt: null,
+647-      },
+648-      select: {
+649-        id: true,
+650-        ipAddress: true,
+651-        device: true,
+652-        loginAt: true,
+653-        userAgent: true,
+654-      },
+655-      orderBy: {
+656-        loginAt: 'desc',
+657-      },
+658-    });
+659-
+660-    const previousSessions = await this.prisma.session.findMany({
+661-      where: {
+662-        userId,
+663-        logoutAt: { not: null },
+664-      },
+665-      select: {
+
+=== JWT SESSION VALIDATION ===
+43-
+44-    if (user.status === 'SUSPENDED') {
+45-      // 🔥 Defensive check (in case Bull job is delayed or failed)
+46-      if (user.suspendEnd && user.suspendEnd > new Date()) {
+47-        throw new UnauthorizedException(
+48-          `User is suspended until ${user.suspendEnd.toISOString()}`,
+49-        );
+50-      }
+51-    }
+52-
+53:    // 🔥 SESSION VALIDATION (important addition)
+54:    const session = await this.prisma.session.findUnique({
+55-      where: { id: payload.sessionId },
+56-      select: {
+57-        id: true,
+58-        userId: true,
+59:        logoutAt: true,
+60-      },
+61-    });
+62-
+63-    if (!session || session.userId !== user.id) {
+64:      throw new UnauthorizedException('Invalid session');
+65-    }
+66-
+67:    if (session.logoutAt) {
+68-      throw new UnauthorizedException('Session expired');
+69-    }
+70-
+71-    return {
+72-      id: user.id,
+73-      email: user.email,
+74-      role: user.role,
+75-      sessionId: payload.sessionId,
+76-    };
+77-  }
+78-}
+
+=== CURRENT PASSWORD LOGIN HELPER ===
+  return (
+    body?.data?.availability ??
+    body?.data?.data?.availability ??
+    body?.availability ??
+    null
+  );
+}
+
+interface PasswordLoginWorkflowOptions {
+  testId: string;
+  actorLabel: string;
+  email: string;
+  expectedName: string;
+  expectedRole: 'ADMIN' | 'USER';
+}
+
+async function assertPasswordLoginWorkflow(
+  request: APIRequestContext,
+  {
+    testId,
+    actorLabel,
+    email,
+    expectedName,
+    expectedRole,
+  }: PasswordLoginWorkflowOptions,
+): Promise<void> {
+  const password = 'Password123!';
+  const userAgent = `Backlyst-Marketplace-E2E/${testId}-${Date.now()}`;
+
+  const user = await prisma.user.findUniqueOrThrow({
+    where: {
+      email,
+    },
+    select: {
+      id: true,
+    },
+  });
+
+  const activeSessionsBefore = await prisma.session.count({
+    where: {
+      userId: user.id,
+      logoutAt: null,
+    },
+  });
+
+  const loginResponse = await request.post('/auth/login', {
+    headers: {
+      'user-agent': userAgent,
+    },
+    data: {
+      email,
+      password,
+    },
+  });
+
+  const loginBody = await loginResponse.json();
+
+  expect(
+    loginResponse.status(),
+    `${actorLabel} login returned ${loginResponse.status()}.`,
+  ).toBe(201);
+
+  expect(loginBody).toMatchObject({
+    success: true,
+    message: 'User logged in successfully',
+    data: {
+      accessToken: expect.any(String),
+    },
+  });
+
+  const accessToken = loginBody?.data?.accessToken;
+
+  expect(typeof accessToken).toBe('string');
+  expect(accessToken.length).toBeGreaterThan(0);
+
+  const activeSessionsAfter = await prisma.session.count({
+    where: {
+      userId: user.id,
+      logoutAt: null,
+    },
+  });
+
+  expect(activeSessionsAfter).toBe(activeSessionsBefore + 1);
+
+  const createdSession = await prisma.session.findFirst({
+    where: {
+      userId: user.id,
+      logoutAt: null,
+      userAgent,
+    },
+    orderBy: {
+      createdAt: 'desc',
+    },
+    select: {
+      id: true,
+      ipAddress: true,
+      userAgent: true,
+      device: true,
+      loginAt: true,
+      logoutAt: true,
+    },
+  });
+
+  expect(createdSession).not.toBeNull();
+
+  if (!createdSession) {
+    throw new Error(
+      `${actorLabel} login succeeded without persisting a session.`,
+    );
+  }
+
+  expect(createdSession).toMatchObject({
+    userAgent,
+    logoutAt: null,
+  });
+  expect(createdSession.ipAddress.length).toBeGreaterThan(0);
+  expect(createdSession.device.length).toBeGreaterThan(0);
+  expect(createdSession.loginAt).toBeInstanceOf(Date);
+
+  const meResponse = await request.get('/auth/me', {
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+    },
+  });
+
+  const meBody = await meResponse.json();
+
+  expect(meResponse.status()).toBe(200);
+  expect(meBody).toMatchObject({
+    success: true,
+    message: 'User Information Fetched Successfully',
+    data: {
+      email,
+      name: expectedName,
+      role: expectedRole,
+      status: 'ACTIVE',
+      sessions: expect.any(Array),
+    },
+  });
+
+  const meData = meBody.data;
+
+  expect(meData.sessions).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({
+        id: createdSession.id,
+        userAgent,
+        logoutAt: null,
+      }),
+    ]),
+  );
+
+  for (const sensitiveField of [
+    'password',
+    'isDeleted',
+    'isVerified',
+    'registrationTime',
+    'createdAt',
+    'updatedAt',
+    'punishmentReason',
+    'suspendStart',
+    'suspendEnd',
+  ]) {
+    expect(meData).not.toHaveProperty(sensitiveField);
+  }
+
+  const sessionsBeforeInvalidPassword = await prisma.session.count({
+    where: {
+      userId: user.id,
+    },
+  });
+
+  const invalidLoginResponse = await request.post('/auth/login', {
+    headers: {
+      'user-agent': `${userAgent}-invalid-password`,
+    },
+    data: {
+      email,
+      password: 'DefinitelyWrongPassword!',
+    },
+  });
+
+  const invalidLoginBody = await invalidLoginResponse.text();
+
+  expect(invalidLoginResponse.status()).toBe(401);
+  expect(invalidLoginBody).toContain('Invalid Credentials');
+
+  const sessionsAfterInvalidPassword = await prisma.session.count({
+    where: {
+      userId: user.id,
+    },
+  });
+
+  expect(sessionsAfterInvalidPassword).toBe(sessionsBeforeInvalidPassword);
+}
+
+test.describe('Backlyst Marketplace Algorithm - API Test Suite', () => {
+  let requesterToken: string;
+  let activeProviderToken: string;
+  let restrictedProviderToken: string;
+
+  test.beforeAll(async ({ request }) => {
+    requesterToken = await loginOrFail(
+      request,
+      'Requester',
+      'requester.e2e@backlyst.test',
+    );
+
+    activeProviderToken = await loginOrFail(
+      request,
+      'Active provider',
+      'provider.active.e2e@backlyst.test',
+    );
+
+    restrictedProviderToken = await loginOrFail(
+      request,
+
+=== CURRENT AUTH WORKFLOW TESTS ===
+      applicantsBody?.data?.items ??
+      applicantsBody?.data?.data ??
+      applicantsBody?.data ??
+      applicantsBody?.items ??
+      [];
+
+    expect(Array.isArray(applicantItems)).toBeTruthy();
+
+    const activeProviderApplications = applicantItems.filter(
+      (application: any) =>
+        application.providerWebsiteId ===
+        MARKETPLACE_E2E_IDS.activeProviderWebsiteId,
+    );
+
+    expect(activeProviderApplications).toHaveLength(1);
+  });
+  test('6. TC-WF-001 Provider Password Login & Current User Contract', async ({
+    request,
+  }) => {
+    await assertPasswordLoginWorkflow(request, {
+      testId: 'TC-WF-001',
+      actorLabel: 'Provider',
+      email: 'provider.active.e2e@backlyst.test',
+      expectedName: 'Active E2E Provider',
+      expectedRole: 'USER',
+    });
+  });
+
+  test('7. TC-WF-002 Requester Password Login & Current User Contract', async ({
+    request,
+  }) => {
+    await assertPasswordLoginWorkflow(request, {
+      testId: 'TC-WF-002',
+      actorLabel: 'Requester',
+      email: 'requester.e2e@backlyst.test',
+      expectedName: 'E2E Test Requester',
+      expectedRole: 'USER',
+    });
+  });
+  test('8. TC-WF-003 Administrator Password Login & Current User Contract', async ({
+    request,
+  }) => {
+    await assertPasswordLoginWorkflow(request, {
+      testId: 'TC-WF-003',
+      actorLabel: 'Administrator',
+      email: 'admin.e2e@backlyst.test',
+      expectedName: 'E2E Test Administrator',
+      expectedRole: 'ADMIN',
+    });
+  });
+});
+
+=== EXISTING LOGOUT TEST REFERENCES ===

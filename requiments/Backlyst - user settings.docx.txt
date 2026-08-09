@@ -1,0 +1,136 @@
+﻿Backlyst – User Settings (Final, Simplified)
+1. Account
+Purpose: Identity & access
+* Email address (view / change)
+* Password (change)
+* Linked login methods (Google / Apple)
+* Account status
+* Close account (links to Data Rights)
+________________
+
+
+2. Security
+Purpose: Account protection
+* Two-Factor Authentication (enable / disable)
+* Active sessions (device, location, last activity)
+* Force logout all sessions
+* Login alerts
+* Change password
+Rule: All changes require password or 2FA confirmation.
+________________
+
+
+3. Billing & Subscription
+Purpose: Payments and plans
+* Current subscription plan
+* Upgrade / downgrade
+* Cancel subscription
+* Billing cycle
+* Payment methods
+* Invoices & receipts
+* VAT details
+* Buy task credits
+* Buy visibility credits
+________________
+
+
+4. Credits & Visibility
+Purpose: Core marketplace clarity (critical)
+* Task credits
+   * Subscription credits
+   * Earned / referral credits
+* Visibility credits
+* Credit capacity per website
+* Credit usage history (simple view)
+* Visibility status per website
+* “Why is my website hidden?” explainer
+________________
+
+
+5. Websites
+Purpose: Multi-website management
+* Website list
+* Verification status
+* Visibility toggle
+* Industry & language
+* Provider preferences
+* Accepted link types
+* Weekly availability
+* Remove website
+________________
+
+
+6. Referrals
+Purpose: Growth & rewards
+* Referral link
+* Referral progress per invite
+* Rewards unlocked
+* Rewards locked (subscription required)
+* Referral limits remaining
+* Referral terms link
+________________
+
+
+7. Notifications
+Purpose: Stay informed, no spam
+* Task updates
+* Messages
+* Credit changes
+* Visibility status
+* Referral updates
+* Security alerts (cannot be fully disabled)
+* Email vs in-app toggles
+________________
+
+
+8. Help & Support
+Purpose: Reduce friction & admin load
+* How Backlyst works (explainers)
+* Video guides
+* Contact support
+* Report abuse
+* Dispute a task
+* System status
+________________
+
+
+9. Legal & Data (Read-Only / Linked)
+Purpose: Compliance without clutter
+* Terms & Conditions
+* Privacy Policy
+* Credit system disclosure
+* Referral terms
+* Download my data (GDPR)
+* Request account deletion
+Access:
+* Footer links
+* Or via Account → Data Rights
+________________
+
+
+10. Danger Zone (Isolated, Red Section)
+Purpose: Prevent accidents
+* Delete account
+* Remove all websites
+Rules:
+* Password required
+* 2FA required
+* Explicit confirmation text required
+* Warning copy mandatory
+________________
+
+
+What the user does NOT see (system only)
+* Audit logs
+* Fraud flags
+* Raw credit transactions
+* Security logs
+* Referral abuse indicators
+* Admin compliance tools
+These are admin/support only.
+________________
+
+
+
+
+“Expose only what users need daily; keep legal, audit, and compliance features accessible but not intrusive.”

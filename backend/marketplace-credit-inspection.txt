@@ -1,0 +1,533 @@
+=== TASK REQUESTER CREATE AND CREDIT FLOW ===
+      throw new BadRequestException(
+        'requesterWebsiteId is invalid, not verified, flag active, wallet-locked, or hidden.',
+      );
+    }
+  }
+
+  async createTask(requesterId: string, payload: CreateTaskPersistencePayload) {
+    this.ensureRequestedDeadlineDays(payload.requestedDeadlineDays);
+    await this.ensureRequesterWebsiteOwnership(
+      requesterId,
+      payload.requesterWebsiteId,
+    );
+
+    const secondaryIds = payload.secondaryTargetMarketplaceCategoryIds || [];
+    const uniqueSecondaryIds = [...new Set(secondaryIds)];
+    if (
+      payload.targetMarketplaceCategoryId &&
+      uniqueSecondaryIds.includes(payload.targetMarketplaceCategoryId)
+    ) {
+      throw new BadRequestException(
+        'A category cannot be both PRIMARY and SECONDARY.',
+      );
+    }
+
+    const allCatIds = payload.targetMarketplaceCategoryId
+      ? [payload.targetMarketplaceCategoryId, ...uniqueSecondaryIds]
+      : [...uniqueSecondaryIds];
+    if (allCatIds.length > 0) {
+      const cats = await this.prisma.marketplaceCategory.findMany({
+        where: { id: { in: allCatIds }, enabled: true },
+      });
+      if (cats.length !== allCatIds.length) {
+        throw new BadRequestException(
+          'One or more Target Marketplace Categories are not found or disabled',
+        );
+      }
+    }
+
+    const newMarketplaceTagIds = [...new Set(payload.marketplaceTagIds ?? [])];
+    if (newMarketplaceTagIds.length > 0) {
+      const tags = await this.prisma.marketplaceTag.findMany({
+        where: { id: { in: newMarketplaceTagIds }, enabled: true },
+      });
+      if (tags.length !== newMarketplaceTagIds.length) {
+        throw new BadRequestException(
+          'One or more Marketplace Tags are invalid or disabled',
+        );
+      }
+    }
+
+    const creditCost = this.getCreditCost(payload.placementType);
+
+    const reservedCreditAmount =
+      payload.placementType === PlacementTypeDtoEnum.FLEXIBLE ? 2 : creditCost;
+    const createdTask = await this.prisma.$transaction(async (tx) => {
+      const task = await tx.placementTask.create({
+        data: {
+          requesterId,
+          requesterWebsiteId: payload.requesterWebsiteId,
+          projectTitle: payload.projectTitle,
+          targetUrl: payload.targetUrl,
+          anchorText: payload.anchorText,
+          placementGuidelines: payload.placementGuidelines ?? null,
+          requiredDomainRating: payload.requiredDomainRating ?? null,
+          country: payload.country?.trim().toUpperCase() || null,
+          language: payload.language?.trim().toLowerCase() || null,
+          placementType: payload.placementType,
+          linkAttribute: payload.linkAttribute,
+          requestedDeadlineDays: payload.requestedDeadlineDays,
+          deliveryDeadline: null,
+          lifecycleStatus: 'OPEN',
+          submissionStatus: 'NOT_SUBMITTED',
+          creditCost,
+          reservedCreditAmount,
+          walletType: payload.walletType,
+          supportDocuments: payload.supportDocuments ?? [],
+          ...(allCatIds.length > 0 && {
+            marketplaceCategories: {
+              create: [
+                ...(payload.targetMarketplaceCategoryId
+                  ? [
+                      {
+                        categoryId: payload.targetMarketplaceCategoryId,
+                        role: 'PRIMARY' as any,
+                      },
+                    ]
+                  : []),
+                ...uniqueSecondaryIds.map((id) => ({
+                  categoryId: id,
+                  role: 'SECONDARY' as any,
+                })),
+              ],
+            },
+          }),
+          ...(newMarketplaceTagIds.length > 0 && {
+            marketplaceTags: {
+              create: newMarketplaceTagIds.map((id) => ({ tagId: id })),
+            },
+          }),
+          publishedAt: new Date(),
+        } as any,
+      });
+
+      await this.taskFlowService.recordTaskFlow(
+        {
+          placementTaskId: task.id,
+          requesterId,
+          providerId: null,
+          actorId: requesterId,
+          requesterWebsiteId: task.requesterWebsiteId,
+          providerWebsiteId: null,
+          eventType: TaskFlowEventType.TASK_CREATED,
+          actorRole: TaskFlowActorRole.REQUESTER,
+          fromStatus: null,
+          toStatus: task.lifecycleStatus,
+          note: 'Task created and published by requester.',
+          metadata: {
+            placementType: task.placementType,
+            creditCost: task.creditCost,
+            walletType: task.walletType,
+          } as const,
+          eventKey: taskFlowEventKey.taskCreated(task.id),
+        },
+        tx,
+      );
+
+      if (
+        task.lifecycleStatus === 'OPEN' ||
+        task.lifecycleStatus === 'WAITING_FOR_APPLICANTS'
+      ) {
+        await this.taskFlowService.recordTaskFlow(
+          {
+            placementTaskId: task.id,
+            requesterId,
+            providerId: null,
+            actorId: requesterId,
+            requesterWebsiteId: task.requesterWebsiteId,
+            providerWebsiteId: null,
+            eventType: TaskFlowEventType.TASK_PUBLISHED,
+            actorRole: TaskFlowActorRole.REQUESTER,
+            fromStatus: TaskStatus.DRAFT,
+            toStatus: task.lifecycleStatus,
+            metadata: {
+              publishedAt: task.publishedAt?.toISOString() ?? null,
+            } as const,
+            eventKey: taskFlowEventKey.taskPublished(task.id),
+          },
+          tx,
+        );
+      }
+
+      return task;
+    });
+
+    try {
+      await this.creditTaskService.deductTaskCredit(requesterId, {
+        taskId: createdTask.id,
+        requesterWebsiteId: payload.requesterWebsiteId,
+        userId: requesterId,
+        creditAmount: reservedCreditAmount,
+        walletType: payload.walletType,
+        note: `Requester spent ${reservedCreditAmount} task credit(s) for this task.`,
+      });
+    } catch (error) {
+      await this.prisma.$transaction(async (tx) => {
+        await tx.taskFlow.deleteMany({
+          where: { placementTaskId: createdTask.id },
+        });
+        await tx.placementTask.delete({
+          where: { id: createdTask.id },
+        });
+      });
+      throw error;
+    }
+
+    await this.taskNotificationService.sendTaskNotification({
+      trigger: TaskNotificationTrigger.REQUESTER_TASK_CREATED,
+      task: createdTask,
+      requesterId,
+      actorId: requesterId,
+    });
+
+    this.opportunityAlertService
+      .scheduleOrRunAlertMatchingProviders(createdTask.id)
+      .catch(() => {
+        /* fire-and-forget */
+
+=== CREDIT DEDUCTION IMPLEMENTATION ===
+  reason: CreditReason;
+  websiteId: string;
+  taskId?: string;
+  referralId?: string;
+  subscriptionId?: string;
+  note?: string;
+};
+
+@Injectable()
+export class CreditTaskService {
+  constructor(private readonly prisma: PrismaService) {}
+
+  async deductTaskCredit(actorUserId: string, body: DeductTaskCreditDto) {
+    this.ensurePositiveCreditAmount(body.creditAmount);
+
+    if (!body.walletType) {
+      throw new BadRequestException(
+        'walletType is required. Use SUBSCRIPTION, PURCHASED, REFERRAL or EARNED.',
+      );
+    }
+    const walletType = body.walletType;
+
+    const task = await this.getTaskCreditContext(body.taskId);
+    this.ensureRequesterActor(actorUserId, body.userId, task);
+
+    if (body.requesterWebsiteId !== task.requesterWebsiteId) {
+      throw new ForbiddenException(
+        'Provided requesterWebsiteId does not match the task requester website.',
+      );
+    }
+
+    return this.prisma.$transaction(async (tx) => {
+      const masterWallet = await this.getOrCreateUserWallet(
+        tx,
+        task.requesterId,
+      );
+      const websiteWallet = await this.getOrCreateWebsiteWallet(
+        tx,
+        task.requesterWebsiteId,
+      );
+
+      const sourceColumn = this.resolveWebsiteWalletSource(walletType);
+      const balanceBefore = websiteWallet[sourceColumn];
+
+      if (balanceBefore < body.creditAmount) {
+        throw new BadRequestException(
+          `Insufficient ${walletType.toLowerCase()} task credits.`,
+        );
+      }
+
+      const updatedWebsite = await this.updateWebsiteWalletBalance(
+        tx,
+        task.requesterWebsiteId,
+        sourceColumn,
+        -body.creditAmount,
+      );
+
+      await tx.creditLog.create({
+        data: {
+          walletId: masterWallet.id,
+          userId: task.requesterId,
+          websiteId: task.requesterWebsiteId,
+          taskId: task.id,
+          creditType: this.resolveCreditType(walletType),
+          action: 'SPEND',
+          reason: 'TASK_POST',
+          amount: body.creditAmount,
+          balanceBefore,
+          balanceAfter: updatedWebsite[sourceColumn],
+          note: this.resolveWalletNote(walletType, 'SPEND', body.note),
+        },
+      });
+
+      return {
+        success: true,
+        source: walletType,
+        deducted: body.creditAmount,
+        requesterWebsiteId: task.requesterWebsiteId,
+      };
+    });
+  }
+
+=== WEBSITE AND USER CREDIT MODELS ===
+  VISIBILITY_CREDIT
+}
+
+enum AdminCreditAdjustmentAction {
+  ADD
+  DEDUCT
+  REVERSE
+}
+
+model UserCreditWallet {
+  id                      String   @id @default(cuid())
+  userId                  String   @unique
+  subscriptionTaskCredits Int      @default(0)
+  earnedTaskCredits       Int      @default(0)
+  purchasedTaskCredits    Int      @default(0)
+  referralTaskCredits     Int      @default(0)
+  visibilityCredits       Int      @default(0)
+  createdAt               DateTime @default(now())
+  updatedAt               DateTime @updatedAt
+
+  user                      User                      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  subscriptionCreditBatches SubscriptionCreditBatch[]
+  creditLogs                CreditLog[]
+}
+
+model WebsiteCreditWallet {
+  id                        String    @id @default(cuid())
+  websiteId                 String    @unique
+  subscriptionTaskCredits   Int       @default(0)
+  earnedTaskCredits         Int       @default(0)
+  allocatedPurchasedCredits Int       @default(0)
+  allocatedReferralCredits  Int       @default(0)
+  visibilityCredits         Int       @default(0)
+  visibilityActiveUntil     DateTime?
+  createdAt                 DateTime  @default(now())
+  updatedAt                 DateTime  @updatedAt
+
+  website Website @relation(fields: [websiteId], references: [id], onDelete: Cascade)
+
+  @@index([websiteId])
+}
+
+model SubscriptionCreditBatch {
+  id               String   @id @default(cuid())
+  walletId         String
+  userId           String
+  subscriptionId   String?
+  totalCredits     Int
+  remainingCredits Int
+  expiresAt        DateTime
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  wallet       UserCreditWallet @relation(fields: [walletId], references: [id], onDelete: Cascade)
+  user         User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  subscription Subscription?    @relation(fields: [subscriptionId], references: [id], onDelete: SetNull)
+  creditLogs   CreditLog[]
+
+  @@index([walletId])
+  @@index([userId])
+  @@index([subscriptionId])
+  @@index([expiresAt])
+}
+
+model CreditLog {
+  id                        String                 @id @default(cuid())
+  walletId                  String
+  userId                    String
+  creditType                CreditType
+  action                    CreditAction
+  reason                    CreditReason
+  amount                    Int
+  balanceBefore             Int
+  balanceAfter              Int
+  websiteId                 String?
+  taskId                    String?
+  referralId                String?
+  subscriptionId            String?
+  subscriptionCreditBatchId String?
+  note                      String?
+  createdAt                 DateTime               @default(now())
+  actorId                   String?
+  actor                     User?                  @relation("CreditLogActor", fields: [actorId], references: [id], onDelete: SetNull)
+  adminAdjustment           AdminCreditAdjustment?
+  dispute                   Dispute?               @relation("DisputeCreditAdjustment")
+
+  wallet                  UserCreditWallet         @relation(fields: [walletId], references: [id], onDelete: Cascade)
+  user                    User                     @relation("UserCreditLogs", fields: [userId], references: [id], onDelete: Cascade)
+  website                 Website?                 @relation("WebsiteCreditLogs", fields: [websiteId], references: [id], onDelete: SetNull)
+  task                    PlacementTask?           @relation("PlacementTaskCreditLogs", fields: [taskId], references: [id], onDelete: SetNull)
+  referral                UserReferral?            @relation(fields: [referralId], references: [id], onDelete: SetNull)
+  subscription            Subscription?            @relation("SubscriptionCreditLogs", fields: [subscriptionId], references: [id], onDelete: SetNull)
+  subscriptionCreditBatch SubscriptionCreditBatch? @relation(fields: [subscriptionCreditBatchId], references: [id], onDelete: SetNull)
+
+  @@index([actorId])
+  @@index([walletId, createdAt])
+  @@index([userId, createdAt])
+  @@index([creditType, createdAt])
+  @@index([reason, createdAt])
+  @@index([websiteId])
+  @@index([taskId])
+
+=== PLACEMENT TASK MODEL ===
+model PlacementTask {
+  id                        String  @id @default(uuid())
+  requesterId               String
+  requesterWebsiteId        String
+  selectedProviderId        String?
+  selectedApplicationId     String?
+  assignedProviderWebsiteId String?
+
+  projectTitle         String
+  targetUrl            String
+  anchorText           String
+  placementGuidelines  String?
+  requiredDomainRating Int?
+  country              String?
+  language             String?
+
+  placementType             PlacementType
+  linkAttribute             LinkAttribute
+  responsibilityType        ResponsibilityType?
+  requestedDeadlineDays     Int
+  deliveryDeadline          DateTime?
+  deadlineExtensionCount    Int                 @default(0)
+  deadlineExtendedDaysTotal Int                 @default(0)
+  deadlineLastExtendedAt    DateTime?
+  isLate                    Boolean             @default(false)
+  lateAt                    DateTime?
+
+  lifecycleStatus  TaskStatus       @default(DRAFT)
+  submissionStatus SubmissionStatus @default(NOT_SUBMITTED)
+
+  creditCost                Int
+  reservedCreditAmount      Int
+  walletType                CreditWalletType
+  finalTaskType             PlacementFinalTaskType?
+  finalCreditCost           Int?
+  providerRewardCredits     Int?
+  completionRewardedAt      DateTime?
+  cancellationRequestStatus CancellationRequestStatus @default(NONE)
+  cancellationRequestedById String?
+  cancellationRequestedAt   DateTime?
+  cancellationRespondedAt   DateTime?
+
+  publishedAt DateTime?
+  assignedAt  DateTime?
+  submittedAt DateTime?
+  approvedAt  DateTime?
+  completedAt DateTime?
+  cancelledAt DateTime?
+  expiredAt   DateTime?
+  frozenAt    DateTime?
+
+  requester                  User                        @relation("RequesterPlacementTasks", fields: [requesterId], references: [id])
+  selectedProvider           User?                       @relation("SelectedProviderTasks", fields: [selectedProviderId], references: [id])
+  opportunityImpressions     OpportunityImpression[]
+  placementApplications      PlacementApplication[]
+  taskFlows                  TaskFlow[]
+  deadlineExtensions         TaskDeadlineExtension[]
+  mozAnalyticsHistories      TaskMozAnalyticsHistory[]
+  creditLogs                 CreditLog[]                 @relation("PlacementTaskCreditLogs")
+  manualMatchQueueEntries    ManualMatchQueue[]
+  weeklyContributionTriggers WebsiteWeeklyContribution[] @relation("WeeklyContributionTriggerTask")
+  verifiedPlacement          WebsiteVerifiedPlacement?   @relation("TaskVerifiedPlacement")
+  messages                   Message[]
+
+  marketplaceCategories TaskMarketplaceCategory[]
+  marketplaceTags       TaskMarketplaceTag[]
+
+  supportDocuments       String[]
+  providerProofDocuments String[] @default([])
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([requesterId])
+  @@index([selectedProviderId])
+  @@index([assignedProviderWebsiteId])
+  @@index([lifecycleStatus])
+  @@index([deliveryDeadline])
+  @@index([country])
+  @@index([language])
+  @@index([lifecycleStatus, placementType])
+  @@index([lifecycleStatus, createdAt])
+  @@index([requesterWebsiteId, lifecycleStatus])
+}
+
+model TaskMozAnalyticsHistory {
+  id String @id @default(uuid())
+
+  placementTaskId String
+  subject         String
+
+=== EXISTING TASK REQUESTER UNIT TEST SECTION ===
+    tx,
+  };
+}
+
+describe('TaskRequesterService.reviewTask — M1 auto-refund on reject', () => {
+  it('refunds the requester credit when a submission is REJECTED (not disputed)', async () => {
+    const { service, creditTaskService } = makeService();
+
+    await service.reviewTask('task-1', 'req-1', {
+      action: TaskReviewActionDtoEnum.REJECT,
+      note: 'not good',
+    });
+
+    expect(creditTaskService.handleRejectedTaskCredit).toHaveBeenCalledTimes(1);
+    const [actor, websiteId, taskId] =
+      creditTaskService.handleRejectedTaskCredit.mock.calls[0];
+    expect(actor).toBe('req-1');
+    expect(websiteId).toBe('pw-1');
+    expect(taskId).toBe('task-1');
+  });
+
+  it('does NOT refund when the rejected submission escalates to DISPUTED', async () => {
+    const { service, creditTaskService } = makeService({
+      prisma: {
+        placementTask: {
+          findUnique: jest.fn().mockResolvedValue({
+            id: 'task-1',
+            requesterId: 'req-1',
+            requesterWebsiteId: 'rw-1',
+            submissionStatus: 'SUBMITTED',
+            selectedProviderId: 'prov-1',
+            assignedProviderWebsiteId: 'pw-1',
+            lifecycleStatus: 'SUBMITTED',
+            creditCost: 5,
+            reservedCreditAmount: 5,
+          }),
+        },
+        $transaction: jest.fn().mockImplementation(async (cb: any) =>
+          await cb({
+            placementTask: {
+              update: jest.fn().mockResolvedValue({
+                id: 'task-1',
+                assignedProviderWebsiteId: 'pw-1',
+                lifecycleStatus: 'DISPUTED',
+                submissionStatus: 'REJECTED',
+                providerRewardCredits: 2,
+              }),
+              updateMany: jest.fn().mockResolvedValue({ count: 0 }),
+            },
+            placementApplication: {
+              updateMany: jest.fn().mockResolvedValue({}),
+            },
+          }),
+        ),
+        website: {
+          findUnique: jest.fn().mockResolvedValue({ rootDomain: 'x.com' }),
+        },
+        websiteMatchingProfile: { upsert: jest.fn().mockResolvedValue({}) },
+        creditLog: {
+          findFirst: jest
+            .fn()
+            .mockResolvedValue({
+              creditType: 'SUBSCRIPTION',
+              note: 'TASK_POST',
+            }),
+        },
